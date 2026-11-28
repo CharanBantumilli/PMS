@@ -6,34 +6,42 @@ import { POST as createBooking, GET as listBookings } from '@/app/api/bookings/r
 import { POST as checkIn } from '@/app/api/bookings/[id]/check-in/route';
 import { POST as checkOut } from '@/app/api/bookings/[id]/check-out/route';
 
+// The list endpoint sweeps for ended stays first — keep that out of these tests
+vi.mock('@/lib/auto-checkout', () => ({
+  sweepEndedStays: vi.fn(async () => ({ checkedOut: [], canceled: [], freedUnits: [] })),
+  autoCheckoutEndedStays: vi.fn(async () => []),
+  autoCancelEndedNoShows: vi.fn(async () => []),
+  healOrphanedOccupiedUnits: vi.fn(async () => []),
+  hasStayEnded: vi.fn(() => false),
+}));
+
 function mockSession(role: string = 'OWNER', orgId: string = 'org-1') {
   vi.mocked(getServerSession).mockResolvedValue({
     user: {
       id: 'user-1', email: 'test@test.com', organizationId: orgId, organizationSlug: 'test',
-      role, isSuperAdmin: false,
+      role,
     },
     expires: '2099-01-01',
   } as any);
-  vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: orgId } as any);
+  vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: orgId, currency: 'INR' } as any);
 }
-
 
 const validBooking = {
   propertyId: 'prop-1',
   guestId: 'guest-1',
   unitId: 'unit-1',
-  arrivalDate: '2026-09-01',
-  departureDate: '2026-09-03',
+  arrivalDate: '2026-12-01',
+  departureDate: '2026-12-03',
   adults: 2,
   children: 0,
   unitRate: 5000,
   discount: 0,
-  taxAmount: 600,
+  taxAmount: 0,
 };
 
 describe('POST /api/bookings', () => {
   beforeEach(() => {
-    // prisma mocks reset individually below
+    vi.clearAllMocks();
     mockSession();
   });
 
@@ -87,7 +95,7 @@ describe('POST /api/bookings', () => {
     vi.mocked(prisma.unit.findFirst).mockResolvedValueOnce({ id: 'unit-1' } as any);
     const req = new NextRequest('http://localhost:3000/api/bookings', {
       method: 'POST',
-      body: JSON.stringify({ ...validBooking, arrivalDate: '2026-09-05', departureDate: '2026-09-01' }),
+      body: JSON.stringify({ ...validBooking, arrivalDate: '2026-12-05', departureDate: '2026-12-01' }),
     });
     const res = await createBooking(req);
     expect(res.status).toBe(400);
@@ -119,7 +127,7 @@ describe('POST /api/bookings', () => {
       id: 'new-booking',
       confirmationCode: 'B-TEST1234',
       nights: 2,
-      totalAmount: '10600',
+      totalAmount: '10000',
       currency: 'INR',
     } as any);
 
@@ -147,24 +155,32 @@ describe('POST /api/bookings', () => {
 
     const req = new NextRequest('http://localhost:3000/api/bookings', {
       method: 'POST',
-      body: JSON.stringify(validBooking), // 2 nights × 5000 + 600 tax = 10600
+      body: JSON.stringify({ ...validBooking, discount: 10, taxAmount: 18 }), // 10% discount, 18% tax
     });
     await createBooking(req);
-    expect(Number(capturedData.totalAmount)).toBe(10600);
+    // 2 nights × 5000 = 10000 subtotal
+    // 10% discount = 1000
+    // 18% tax on (10000-1000) = 1620
+    // total = 10000 - 1000 + 1620 = 10620
+    expect(Number(capturedData.totalAmount)).toBe(10620);
   });
 });
 
 describe('POST /api/bookings/[id]/check-in', () => {
   beforeEach(() => {
-    // prisma mocks reset individually below
+    vi.clearAllMocks();
     mockSession();
   });
 
   it('checks in a confirmed booking', async () => {
     vi.mocked(prisma.booking.findFirst).mockResolvedValueOnce({
-      id: 'b-1', status: 'CONFIRMED', unitId: 'u-1',
+      id: 'b-1', status: 'CONFIRMED', unitId: 'u-1', balance: '0', currency: 'INR',
+      guest: { firstName: 'John', lastName: 'Doe' }, property: { name: 'Test' }, unit: { number: '101' },
     } as any);
     vi.mocked(prisma.booking.update).mockResolvedValueOnce({ id: 'b-1', status: 'CHECKED_IN' } as any);
+    vi.mocked(prisma.unit.update).mockResolvedValueOnce({} as any);
+    vi.mocked(prisma.housekeepingTask.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.housekeepingTask.create).mockResolvedValueOnce({} as any);
 
     const req = new NextRequest('http://localhost:3000/api/bookings/b-1/check-in', { method: 'POST' });
     const res = await checkIn(req, { params: { id: 'b-1' } });
@@ -175,7 +191,8 @@ describe('POST /api/bookings/[id]/check-in', () => {
 
   it('rejects check-in from CANCELED status', async () => {
     vi.mocked(prisma.booking.findFirst).mockResolvedValueOnce({
-      id: 'b-1', status: 'CANCELED',
+      id: 'b-1', status: 'CANCELED', balance: '0', currency: 'INR',
+      guest: { firstName: 'John', lastName: 'Doe' }, property: { name: 'Test' }, unit: { number: '101' },
     } as any);
 
     const req = new NextRequest('http://localhost:3000/api/bookings/b-1/check-in', { method: 'POST' });
@@ -183,14 +200,15 @@ describe('POST /api/bookings/[id]/check-in', () => {
     expect(res.status).toBe(400);
   });
 
-  it('rejects check-in for already CHECKED_IN booking', async () => {
+  it('returns 200 (idempotent) for already CHECKED_IN booking', async () => {
     vi.mocked(prisma.booking.findFirst).mockResolvedValueOnce({
-      id: 'b-1', status: 'CHECKED_IN',
+      id: 'b-1', status: 'CHECKED_IN', balance: '0', currency: 'INR',
+      guest: { firstName: 'John', lastName: 'Doe' }, property: { name: 'Test' }, unit: { number: '101' },
     } as any);
 
     const req = new NextRequest('http://localhost:3000/api/bookings/b-1/check-in', { method: 'POST' });
     const res = await checkIn(req, { params: { id: 'b-1' } });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
   });
 
   it('returns 404 for non-existent booking', async () => {
@@ -204,15 +222,21 @@ describe('POST /api/bookings/[id]/check-in', () => {
 
 describe('POST /api/bookings/[id]/check-out', () => {
   beforeEach(() => {
-    // prisma mocks reset individually below
+    vi.clearAllMocks();
     mockSession();
   });
 
   it('checks out a CHECKED_IN booking with zero balance', async () => {
     vi.mocked(prisma.booking.findFirst).mockResolvedValueOnce({
       id: 'b-1', status: 'CHECKED_IN', balance: '0', totalAmount: '5000', unitId: 'u-1', guestId: 'g-1', propertyId: 'p-1',
+      guest: { firstName: 'John', lastName: 'Doe' }, property: { name: 'Test' }, unit: { number: '101' },
     } as any);
     vi.mocked(prisma.booking.update).mockResolvedValueOnce({ id: 'b-1', status: 'CHECKED_OUT' } as any);
+    vi.mocked(prisma.unit.findUnique).mockResolvedValueOnce({ status: 'OCCUPIED_CLEAN' } as any);
+    vi.mocked(prisma.unit.update).mockResolvedValueOnce({} as any);
+    vi.mocked(prisma.guest.update).mockResolvedValueOnce({} as any);
+    vi.mocked(prisma.housekeepingTask.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.housekeepingTask.create).mockResolvedValueOnce({} as any);
 
     const req = new NextRequest('http://localhost:3000/api/bookings/b-1/check-out', { method: 'POST' });
     const res = await checkOut(req, { params: { id: 'b-1' } });
@@ -222,6 +246,7 @@ describe('POST /api/bookings/[id]/check-out', () => {
   it('rejects check-out with outstanding balance', async () => {
     vi.mocked(prisma.booking.findFirst).mockResolvedValueOnce({
       id: 'b-1', status: 'CHECKED_IN', balance: '1000', totalAmount: '5000', unitId: 'u-1', guestId: 'g-1', propertyId: 'p-1',
+      guest: { firstName: 'John', lastName: 'Doe' }, property: { name: 'Test' }, unit: { number: '101' },
     } as any);
 
     const req = new NextRequest('http://localhost:3000/api/bookings/b-1/check-out', { method: 'POST' });
@@ -244,7 +269,7 @@ describe('POST /api/bookings/[id]/check-out', () => {
 
 describe('GET /api/bookings', () => {
   beforeEach(() => {
-    // prisma mocks reset individually below
+    vi.clearAllMocks();
     mockSession();
   });
 
@@ -252,11 +277,13 @@ describe('GET /api/bookings', () => {
     vi.mocked(prisma.booking.findMany).mockResolvedValueOnce([
       { id: 'b-1' }, { id: 'b-2' },
     ] as any);
+    vi.mocked(prisma.booking.count).mockResolvedValueOnce(2);
     const req = new NextRequest('http://localhost:3000/api/bookings');
     const res = await listBookings(req);
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toHaveLength(2);
+    expect(body.data).toHaveLength(2);
+    expect(body.pagination.total).toBe(2);
   });
 
   it('rejects unauthorized', async () => {

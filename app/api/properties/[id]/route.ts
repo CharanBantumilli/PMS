@@ -7,7 +7,7 @@ export async function GET(_: NextRequest, { params }: { params: { id: string } }
   const ctx = await apiContext();
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
   const property = await prisma.property.findFirst({
-    where: { id: params.id, organizationId: ctx.organizationId },
+    where: { id: params.id, organizationId: ctx.organizationId, deletedAt: null },
     include: { units: { include: { unitType: true } } },
   });
   if (!property) return jsonError('Not found', 404);
@@ -36,7 +36,7 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
   if (!hasRole(ctx, ['OWNER', 'ADMIN'])) return jsonError('Forbidden', 403);
   const existing = await prisma.property.findFirst({ where: { id: params.id, organizationId: ctx.organizationId } });
   if (!existing) return jsonError('Not found', 404);
-  await prisma.property.delete({ where: { id: params.id } });
+  await prisma.property.update({ where: { id: params.id }, data: { deletedAt: new Date() } });
   await logActivity({ organizationId: ctx.organizationId, userId: ctx.userId, action: 'DELETE', entity: 'Property', entityId: params.id, description: `Deleted property ${existing.name}` });
   return jsonOk({ ok: true });
 }

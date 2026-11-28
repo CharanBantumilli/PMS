@@ -14,7 +14,7 @@ import toast from 'react-hot-toast';
 type Initial = {
   id?: string; name?: string; description?: string | null;
   baseOccupancy?: number; maxOccupancy?: number;
-  basePrice?: number; extraPersonFee?: number | null;
+  extraPersonFee?: number | null;
   bedType?: string; bedCount?: number; bathroomCount?: number;
 };
 
@@ -33,7 +33,6 @@ export function UnitTypeDialog({ mode, initial, onClose }: { mode: 'create' | 'e
       description: form.get('description') || null,
       baseOccupancy: form.get('baseOccupancy'),
       maxOccupancy: form.get('maxOccupancy'),
-      basePrice: form.get('basePrice'),
       extraPersonFee: form.get('extraPersonFee') || null,
       bedType: form.get('bedType'),
       bedCount: form.get('bedCount'),
@@ -54,24 +53,23 @@ export function UnitTypeDialog({ mode, initial, onClose }: { mode: 'create' | 'e
   const formInner = (
     <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
       <div className="col-span-2 space-y-1.5">
-        <Label htmlFor="name">Name</Label>
+        <Label htmlFor="name" required>Name</Label>
         <Input id="name" name="name" required defaultValue={initial?.name} placeholder="Deluxe King" />
       </div>
       <div className="col-span-2 space-y-1.5">
         <Label htmlFor="description">Description</Label>
         <Textarea id="description" name="description" rows={2} defaultValue={initial?.description || ''} />
       </div>
-      <div className="space-y-1.5"><Label htmlFor="basePrice">Base price / night</Label><Input id="basePrice" name="basePrice" type="number" step="0.01" required defaultValue={initial?.basePrice} /></div>
       <div className="space-y-1.5"><Label htmlFor="extraPersonFee">Extra person fee</Label><Input id="extraPersonFee" name="extraPersonFee" type="number" step="0.01" defaultValue={initial?.extraPersonFee ?? ''} /></div>
-      <div className="space-y-1.5"><Label htmlFor="baseOccupancy">Base occupancy</Label><Input id="baseOccupancy" name="baseOccupancy" type="number" min={1} required defaultValue={initial?.baseOccupancy ?? 2} /></div>
-      <div className="space-y-1.5"><Label htmlFor="maxOccupancy">Max occupancy</Label><Input id="maxOccupancy" name="maxOccupancy" type="number" min={1} required defaultValue={initial?.maxOccupancy ?? 2} /></div>
+      <div className="space-y-1.5"><Label htmlFor="baseOccupancy" required>Base occupancy</Label><Input id="baseOccupancy" name="baseOccupancy" type="number" min={1} required defaultValue={initial?.baseOccupancy ?? 2} /></div>
+      <div className="space-y-1.5"><Label htmlFor="maxOccupancy" required>Max occupancy</Label><Input id="maxOccupancy" name="maxOccupancy" type="number" min={1} required defaultValue={initial?.maxOccupancy ?? 2} /></div>
       <div className="space-y-1.5"><Label htmlFor="bedType">Bed type</Label>
         <SelectHTML id="bedType" name="bedType" defaultValue={initial?.bedType || 'QUEEN'}>
           {['SINGLE','DOUBLE','QUEEN','KING','TWIN','BUNK','SOFA_BED','NONE'].map((b) => <option key={b} value={b}>{b.replace('_',' ')}</option>)}
         </SelectHTML>
       </div>
-      <div className="space-y-1.5"><Label htmlFor="bedCount">Bed count</Label><Input id="bedCount" name="bedCount" type="number" min={0} required defaultValue={initial?.bedCount ?? 1} /></div>
-      <div className="space-y-1.5"><Label htmlFor="bathroomCount">Bathrooms</Label><Input id="bathroomCount" name="bathroomCount" type="number" min={0} required defaultValue={initial?.bathroomCount ?? 1} /></div>
+      <div className="space-y-1.5"><Label htmlFor="bedCount" required>Bed count</Label><Input id="bedCount" name="bedCount" type="number" min={0} required defaultValue={initial?.bedCount ?? 1} /></div>
+      <div className="space-y-1.5"><Label htmlFor="bathroomCount" required>Bathrooms</Label><Input id="bathroomCount" name="bathroomCount" type="number" min={0} required defaultValue={initial?.bathroomCount ?? 1} /></div>
       <DialogFooter className="col-span-2 mt-2">
         <Button type="button" variant="outline" onClick={() => { setOpen(false); onClose?.(); }}>Cancel</Button>
         <Button type="submit" disabled={loading}>{loading && <Loader2 className="h-4 w-4 animate-spin" />} Save</Button>

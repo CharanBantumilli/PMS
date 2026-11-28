@@ -3,10 +3,17 @@ import { prisma } from '@/lib/prisma';
 import { apiContext, hasRole, jsonError, jsonOk, logActivity } from '@/lib/api';
 import { z } from 'zod';
 
+const VALID_SECTIONS = [
+  'dashboard','notifications','properties','units','bookings','guests','rate-plans',
+  'rates','calendar','housekeeping','maintenance','surf','invoices','payments',
+  'expenses','guests-staff','reports','booking-site','integrations','security','settings',
+];
+
 const patchSchema = z.object({
-  role: z.enum(['OWNER','ADMIN','MANAGER','RECEPTIONIST','HOUSEKEEPER','ACCOUNTANT']).optional(),
+  role: z.enum(['OWNER','ADMIN','MANAGER','RECEPTIONIST','SURF_INSTRUCTOR','HOUSEKEEPER','ACCOUNTANT']).optional(),
   status: z.enum(['ACTIVE','INVITED','SUSPENDED']).optional(),
   name: z.string().min(1).optional(),
+  permissions: z.array(z.string()).nullable().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -19,9 +26,19 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const u = await prisma.user.findFirst({ where: { id: params.id, organizationId: ctx.organizationId } });
   if (!u) return jsonError('Not found', 404);
   if (parsed.data.role && u.id === ctx.userId) return jsonError('You cannot change your own role.', 400);
-  if (parsed.data.role === 'OWNER' && ctx.role !== 'OWNER' && !ctx.isSuperAdmin) return jsonError('Only the owner can assign the owner role.', 403);
-  if (u.role === 'OWNER' && parsed.data.role !== 'OWNER' && ctx.role !== 'OWNER' && !ctx.isSuperAdmin) return jsonError('Only the owner can change an owner.', 403);
-  const updated = await prisma.user.update({ where: { id: params.id }, data: parsed.data });
+  if (parsed.data.role === 'OWNER' && ctx.role !== 'OWNER') return jsonError('Only the owner can assign the owner role.', 403);
+  if (u.role === 'OWNER' && parsed.data.role !== 'OWNER' && ctx.role !== 'OWNER') return jsonError('Only the owner can change an owner.', 403);
+  // Validate permissions if provided
+  if (parsed.data.permissions !== undefined && parsed.data.permissions !== null) {
+    const invalid = parsed.data.permissions.filter((s) => !VALID_SECTIONS.includes(s));
+    if (invalid.length > 0) return jsonError(`Invalid sections: ${invalid.join(', ')}`, 400);
+  }
+  const updateData: Record<string, any> = {};
+  if (parsed.data.role) updateData.role = parsed.data.role;
+  if (parsed.data.status) updateData.status = parsed.data.status;
+  if (parsed.data.name) updateData.name = parsed.data.name;
+  if (parsed.data.permissions !== undefined) updateData.permissions = parsed.data.permissions;
+  const updated = await prisma.user.update({ where: { id: params.id }, data: updateData });
   await logActivity({ organizationId: ctx.organizationId, userId: ctx.userId, action: 'UPDATE', entity: 'User', entityId: u.id, description: `Updated user ${u.email}` });
   return jsonOk(updated);
 }

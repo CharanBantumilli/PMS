@@ -7,7 +7,7 @@ import { POST as createRestriction } from '@/app/api/rate-restrictions/route';
 
 function mockSession(role: string = 'OWNER', orgId: string = 'org-1') {
   vi.mocked(getServerSession).mockResolvedValue({
-    user: { id: 'user-1', email: 't@t.com', organizationId: orgId, organizationSlug: 'test', role, isSuperAdmin: false },
+    user: { id: 'user-1', email: 't@t.com', organizationId: orgId, organizationSlug: 'test', role },
     expires: '2099-01-01',
   } as any);
   vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: orgId, currency: 'INR' } as any);

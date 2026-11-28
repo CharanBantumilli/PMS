@@ -30,6 +30,14 @@ export const INTEGRATION_DEFS: Record<string, IntegrationDef> = {
       { key: 'publishableKey', label: 'Publishable key', type: 'text', required: false, placeholder: 'pk_live_…' },
     ],
   },
+  RAZORPAY: {
+    type: 'RAZORPAY', name: 'Razorpay', testable: true,
+    fields: [
+      { key: 'keyId', label: 'Key ID', type: 'text', required: true, placeholder: 'rzp_live_… or rzp_test_…' },
+      { key: 'keySecret', label: 'Key Secret', type: 'password', required: true, secret: true },
+      { key: 'webhookSecret', label: 'Webhook Secret', type: 'password', required: false, secret: true, help: 'Required for payment confirmation via webhooks' },
+    ],
+  },
   SMTP: {
     type: 'SMTP', name: 'Email (SMTP)', testable: true,
     fields: [
@@ -40,23 +48,6 @@ export const INTEGRATION_DEFS: Record<string, IntegrationDef> = {
       { key: 'password', label: 'Password', type: 'password', required: true, secret: true },
       { key: 'fromEmail', label: 'From address', type: 'text', required: true, placeholder: 'reservations@yourhotel.in' },
       { key: 'fromName', label: 'From name', type: 'text', required: false, placeholder: 'Azure Bay Hotels' },
-    ],
-  },
-  TWILIO: {
-    type: 'TWILIO', name: 'Twilio SMS', testable: true,
-    fields: [
-      { key: 'accountSid', label: 'Account SID', type: 'text', required: true, placeholder: 'AC…' },
-      { key: 'authToken', label: 'Auth token', type: 'password', required: true, secret: true },
-      { key: 'fromNumber', label: 'From number', type: 'text', required: true, placeholder: '+1415…' },
-    ],
-  },
-  WHATSAPP: {
-    type: 'WHATSAPP', name: 'WhatsApp Business', testable: true,
-    fields: [
-      { key: 'phoneNumberId', label: 'Phone number ID', type: 'text', required: true, placeholder: '1234567890' },
-      { key: 'accessToken', label: 'Permanent access token', type: 'password', required: true, secret: true },
-      { key: 'businessAccountId', label: 'WhatsApp Business Account ID', type: 'text', required: false, placeholder: 'WAB…' },
-      { key: 'verifyToken', label: 'Webhook verify token', type: 'password', required: false, secret: true },
     ],
   },
   SLACK: {
@@ -73,26 +64,18 @@ export const INTEGRATION_DEFS: Record<string, IntegrationDef> = {
       { key: 'webhookUrl', label: 'Zapier webhook URL', type: 'url', required: true, placeholder: 'https://hooks.zapier.com/hooks/catch/…' },
     ],
   },
-  QUICKBOOKS: {
-    type: 'QUICKBOOKS', name: 'QuickBooks', testable: false, oauthOnly: true,
+  WHATSAPP: {
+    type: 'WHATSAPP', name: 'WhatsApp (Meta Cloud API)', testable: true,
     fields: [
-      { key: 'realmId', label: 'Company (Realm) ID', type: 'text', required: true },
-      { key: 'clientId', label: 'Client ID', type: 'text', required: true },
-      { key: 'clientSecret', label: 'Client secret', type: 'password', required: true, secret: true },
-    ],
-  },
-  XERO: {
-    type: 'XERO', name: 'Xero', testable: false, oauthOnly: true,
-    fields: [
-      { key: 'tenantId', label: 'Tenant ID', type: 'text', required: true },
-      { key: 'clientId', label: 'Client ID', type: 'text', required: true },
-      { key: 'clientSecret', label: 'Client secret', type: 'password', required: true, secret: true },
-    ],
-  },
-  CUSTOM_WEBHOOK: {
-    type: 'CUSTOM_WEBHOOK', name: 'Custom Webhook', testable: true,
-    fields: [
-      { key: 'url', label: 'Endpoint URL', type: 'url', required: true, placeholder: 'https://…' },
+      { key: 'phoneNumberId', label: 'Phone number ID', type: 'text', required: true, placeholder: '1098xxxxxxxxxxx', help: 'From Meta App → WhatsApp → API Setup' },
+      { key: 'accessToken', label: 'Permanent access token', type: 'password', required: true, secret: true, help: 'System-user token (not a temporary token)' },
+      { key: 'businessAccountId', label: 'Business account ID', type: 'text', required: false },
+      { key: 'apiVersion', label: 'Graph API version', type: 'text', required: false, placeholder: 'v20.0' },
+      { key: 'defaultCountryCode', label: 'Default country code', type: 'text', required: false, placeholder: '91', help: 'Prepended when a number has no country code' },
+      { key: 'templateBookingConfirmation', label: 'Template: booking confirmation', type: 'text', required: false, placeholder: 'booking_confirmation' },
+      { key: 'templateAadharUpload', label: 'Template: Aadhar upload link', type: 'text', required: false, placeholder: 'aadhar_upload_link' },
+      { key: 'templateBedAllocated', label: 'Template: bed allocated', type: 'text', required: false, placeholder: 'bed_allocated' },
+      { key: 'templateSurfSessionAllocated', label: 'Template: surf session allocated', type: 'text', required: false, placeholder: 'surf_session_allocated' },
     ],
   },
 };
@@ -144,6 +127,23 @@ export function validateConfig(type: string, config: Record<string, unknown>): {
   return { ok: true };
 }
 
+/** Block requests to private/internal IPs to prevent SSRF. */
+export function isPrivateUrl(urlStr: string): boolean {
+  try {
+    const u = new URL(urlStr);
+    const hostname = u.hostname.toLowerCase();
+    if (hostname === 'localhost' || hostname === '0.0.0.0' || hostname === '[::1]' || hostname === '::1') return true;
+    if (hostname.startsWith('127.') || hostname.startsWith('10.') || hostname.startsWith('192.168.')) return true;
+    if (hostname.startsWith('172.')) {
+      const octet = parseInt(hostname.split('.')[1], 10);
+      if (octet >= 16 && octet <= 31) return true;
+    }
+    if (hostname === '169.254.169.254') return true; // cloud metadata
+    if (u.protocol === 'file:') return true;
+  } catch { return true; }
+  return false;
+}
+
 async function fetchWithTimeout(url: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
   const { timeoutMs = 8000, ...rest } = init;
   return fetch(url, { ...rest, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
@@ -181,36 +181,20 @@ export async function testIntegration(
       }
     }
 
-    case 'TWILIO': {
-      const sid = String(config.accountSid);
-      if (!sid.startsWith('AC')) return { ok: false, message: 'Account SID must start with AC' };
-      const auth = Buffer.from(`${sid}:${config.authToken}`).toString('base64');
+    case 'RAZORPAY': {
+      const keyId = String(config.keyId);
+      const keySecret = String(config.keySecret);
+      if (!keyId.startsWith('rzp_')) return { ok: false, message: 'Key ID must start with rzp_live_ or rzp_test_' };
       try {
-        const res = await fetchWithTimeout(`https://api.twilio.com/2010-04-01/Accounts/${sid}.json`, {
+        const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+        const res = await fetchWithTimeout('https://api.razorpay.com/v1/payments?count=1', {
           headers: { Authorization: `Basic ${auth}` },
         });
-        if (res.ok) {
-          const j: any = await res.json();
-          return { ok: true, message: `Twilio OK — account ${j.friendly_name || sid} (${j.status})` };
-        }
-        return { ok: false, message: res.status === 401 ? 'Twilio rejected the SID/auth token' : `Twilio error (HTTP ${res.status})` };
+        if (res.ok) return { ok: true, message: 'Razorpay credentials valid — API accessible' };
+        if (res.status === 401) return { ok: false, message: 'Razorpay rejected the key ID / secret' };
+        return { ok: false, message: `Razorpay returned HTTP ${res.status}` };
       } catch (e: any) {
-        return { ok: false, message: `Could not reach Twilio: ${e?.message || 'network error'}` };
-      }
-    }
-
-    case 'WHATSAPP': {
-      const phoneId = String(config.phoneNumberId);
-      const token = String(config.accessToken);
-      try {
-        const res = await fetchWithTimeout(`https://graph.facebook.com/v19.0/${phoneId}?access_token=${encodeURIComponent(token)}&fields=display_phone_number,verified_name`);
-        const j: any = await res.json().catch(() => null);
-        if (res.ok && !j?.error) {
-          return { ok: true, message: `WhatsApp Business OK — ${j.verified_name || 'number'} (${j.display_phone_number || phoneId})` };
-        }
-        return { ok: false, message: j?.error?.message || `Meta Graph API error (HTTP ${res.status})` };
-      } catch (e: any) {
-        return { ok: false, message: `Could not reach Meta Graph API: ${e?.message || 'network error'}` };
+        return { ok: false, message: `Could not reach Razorpay: ${e?.message || 'network error'}` };
       }
     }
 
@@ -244,15 +228,6 @@ export async function testIntegration(
         : { ok: false, message: `Zapier webhook failed (HTTP ${r.status})` };
     }
 
-    case 'CUSTOM_WEBHOOK': {
-      const url = String(config.url || '');
-      if (!/^https?:\/\//i.test(url)) return { ok: false, message: 'A valid webhook URL is required' };
-      const r = await postJson(url, { event: 'integration.test', timestamp: new Date().toISOString() });
-      return r.status >= 200 && r.status < 300
-        ? { ok: true, message: `Delivered (HTTP ${r.status})` }
-        : { ok: false, message: `Endpoint returned HTTP ${r.status}` };
-    }
-
     case 'SMTP': {
       const port = Number(config.port || 587);
       const secure = String(config.secure ?? 'false') === 'true';
@@ -279,9 +254,26 @@ export async function testIntegration(
       }
     }
 
-    case 'QUICKBOOKS':
-    case 'XERO':
-      return { ok: false, message: `${INTEGRATION_DEFS[type].name} uses OAuth — connect through the OAuth consent flow instead of a direct test.` };
+    case 'WHATSAPP': {
+      const phoneNumberId = String(config.phoneNumberId || '');
+      const token = String(config.accessToken || '');
+      const version = String(config.apiVersion || 'v20.0');
+      if (!phoneNumberId || !token) return { ok: false, message: 'Phone number ID and access token are required' };
+      try {
+        const res = await fetchWithTimeout(`https://graph.facebook.com/${version}/${phoneNumberId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const j: any = await res.json().catch(() => null);
+          const display = j?.display_phone_number ? ` — connected to ${j.display_phone_number}` : '';
+          return { ok: true, message: `WhatsApp Cloud API credentials valid${display}` };
+        }
+        const j: any = await res.json().catch(() => null);
+        return { ok: false, message: j?.error?.message || `WhatsApp rejected the credentials (HTTP ${res.status})` };
+      } catch (e: any) {
+        return { ok: false, message: `Could not reach WhatsApp Cloud API: ${e?.message || 'network error'}` };
+      }
+    }
 
     default:
       return { ok: false, message: 'Unknown integration type' };

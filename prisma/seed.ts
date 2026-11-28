@@ -22,8 +22,6 @@ async function main() {
       postalCode: '403515',
       country: 'IN',
       currency: 'INR',
-      plan: 'PROFESSIONAL',
-      planStatus: 'ACTIVE',
       maxProperties: 10, maxUsers: 25, maxUnits: 1000,
     },
   });
@@ -38,17 +36,17 @@ async function main() {
   const standard = await prisma.unitTypeDefinition.upsert({
     where: { id: 'seed-standard' },
     update: {},
-    create: { id: 'seed-standard', organizationId: org.id, name: 'Standard Queen', basePrice: 129, baseOccupancy: 2, maxOccupancy: 2, bedType: 'QUEEN', bedCount: 1, bathroomCount: 1 },
+    create: { id: 'seed-standard', organizationId: org.id, name: 'Standard Queen', baseOccupancy: 2, maxOccupancy: 2, bedType: 'QUEEN', bedCount: 1, bathroomCount: 1 },
   });
   const deluxe = await prisma.unitTypeDefinition.upsert({
     where: { id: 'seed-deluxe' },
     update: {},
-    create: { id: 'seed-deluxe', organizationId: org.id, name: 'Deluxe King', basePrice: 199, baseOccupancy: 2, maxOccupancy: 3, bedType: 'KING', bedCount: 1, bathroomCount: 1 },
+    create: { id: 'seed-deluxe', organizationId: org.id, name: 'Deluxe King', baseOccupancy: 2, maxOccupancy: 3, bedType: 'KING', bedCount: 1, bathroomCount: 1 },
   });
   const suite = await prisma.unitTypeDefinition.upsert({
     where: { id: 'seed-suite' },
     update: {},
-    create: { id: 'seed-suite', organizationId: org.id, name: 'Ocean Suite', basePrice: 349, baseOccupancy: 2, maxOccupancy: 4, bedType: 'KING', bedCount: 1, bathroomCount: 2 },
+    create: { id: 'seed-suite', organizationId: org.id, name: 'Ocean Suite', baseOccupancy: 2, maxOccupancy: 4, bedType: 'KING', bedCount: 1, bathroomCount: 2 },
   });
 
   // Property
@@ -110,7 +108,9 @@ async function main() {
     const arr = new Date(today); arr.setDate(arr.getDate() + i - 2);
     const dep = new Date(arr); dep.setDate(dep.getDate() + (2 + (i % 3)));
     const nights = Math.round((dep.getTime() - arr.getTime()) / 86400000);
-    const total = nights * 149;
+    const subtotal = nights * 149;
+    const taxAmount = Math.round(subtotal * 0.12 * 100) / 100;
+    const total = Math.round((subtotal + taxAmount) * 100) / 100;
     const code = `SEED${(1000 + i).toString()}`;
     const status = i === 0 ? 'CHECKED_IN' : i === 1 ? 'CHECKED_OUT' : 'CONFIRMED';
     await prisma.booking.upsert({
@@ -118,10 +118,10 @@ async function main() {
       update: {},
       create: {
         organizationId: org.id, propertyId: prop.id, unitId: u.id, guestId: g.id, createdById: user.id,
-        confirmationCode: code, status, source: (['DIRECT','AIRBNB','BOOKING_COM','WALK_IN'] as const)[i % 4],
+        confirmationCode: code, status, source: (['DIRECT','WALK_IN'] as const)[i % 2],
         arrivalDate: arr, departureDate: dep, nights,
         adults: 1 + (i % 3), children: i % 2,
-        unitRate: 149, totalAmount: total, taxAmount: total * 0.12, discount: 0, paidAmount: status === 'CHECKED_OUT' ? total : 0, balance: status === 'CHECKED_OUT' ? 0 : total, currency: 'INR',
+        unitRate: 149, totalAmount: total, taxAmount, discount: 0, paidAmount: status === 'CHECKED_OUT' ? subtotal : 0, balance: status === 'CHECKED_OUT' ? Math.max(0, total - subtotal) : total, currency: 'INR',
       },
     });
     // keep unit status consistent with the seeded booking state
@@ -135,28 +135,43 @@ async function main() {
   const hkUnits = unitList.slice(0, 4);
   for (let i = 0; i < hkUnits.length; i++) {
     const u = hkUnits[i];
-    const status = i === 0 ? 'IN_PROGRESS' : i === 1 ? 'PENDING' : 'PENDING';
-    await prisma.housekeepingTask.create({
+    const status = i === 0 ? 'IN_PROGRESS' : 'PENDING';
+    const existing = await prisma.housekeepingTask.findFirst({
+      where: { organizationId: org.id, unitId: u.id, type: 'FULL_CLEAN' },
+    });
+    if (!existing) {
+      await prisma.housekeepingTask.create({
+        data: {
+          organizationId: org.id, propertyId: prop.id, unitId: u.id,
+          type: 'FULL_CLEAN', status, priority: 5 + i,
+          createdById: user.id,
+          scheduledFor: new Date(),
+        },
+      });
+    }
+  }
+
+  // Maintenance
+  const existingMaint = await prisma.maintenanceTicket.findFirst({
+    where: { organizationId: org.id, title: 'Leaking shower head' },
+  });
+  if (!existingMaint) {
+    await prisma.maintenanceTicket.create({
       data: {
-        organizationId: org.id, propertyId: prop.id, unitId: u.id,
-        type: 'FULL_CLEAN', status, priority: 5 + i,
-        createdById: user.id,
-        scheduledFor: new Date(),
+        organizationId: org.id, unitId: hkUnits[2].id,
+        title: 'Leaking shower head', description: 'Shower head drips continuously, needs new cartridge.', priority: 'MEDIUM', status: 'OPEN', category: 'Plumbing', createdById: user.id,
       },
     });
   }
 
-  // Maintenance
-  await prisma.maintenanceTicket.create({
-    data: {
-      organizationId: org.id, unitId: hkUnits[2].id,
-      title: 'Leaking shower head', description: 'Shower head drips continuously, needs new cartridge.', priority: 'MEDIUM', status: 'OPEN', category: 'Plumbing', createdById: user.id,
-    },
-  });
-
   // Expenses
-  await prisma.expense.create({ data: { organizationId: org.id, category: 'UTILITIES', description: 'Electricity bill - May', amount: 1240, expenseDate: new Date(), vendor: 'City Power' } });
-  await prisma.expense.create({ data: { organizationId: org.id, category: 'SUPPLIES', description: 'Toiletries and linens', amount: 480, expenseDate: new Date(), vendor: 'HotelSupply Co' } });
+  const existingExp = await prisma.expense.findFirst({
+    where: { organizationId: org.id, description: 'Electricity bill - May' },
+  });
+  if (!existingExp) {
+    await prisma.expense.create({ data: { organizationId: org.id, category: 'UTILITIES', description: 'Electricity bill - May', amount: 1240, expenseDate: new Date(), vendor: 'City Power' } });
+    await prisma.expense.create({ data: { organizationId: org.id, category: 'SUPPLIES', description: 'Toiletries and linens', amount: 480, expenseDate: new Date(), vendor: 'HotelSupply Co' } });
+  }
 
   console.log('Seed complete.');
   console.log('Login: demo@azurebay.com / demo1234');

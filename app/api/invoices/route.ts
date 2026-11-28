@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiContext, hasRole, jsonError, jsonOk, logActivity } from '@/lib/api';
 import { z } from 'zod';
 import { generateCode, daysFromNow } from '@/lib/utils';
+import { parsePagination, paginatedOk } from '@/lib/pagination';
 
 const createSchema = z.object({
   bookingId: z.string().optional().nullable(),
@@ -16,16 +17,22 @@ const createSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const ctx = await apiContext();
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
-  const invoices = await prisma.invoice.findMany({
-    where: { organizationId: ctx.organizationId },
-    include: { booking: { include: { guest: true } } },
-    orderBy: { issueDate: 'desc' },
-    take: 200,
-  });
-  return jsonOk(invoices);
+  const pagination = parsePagination(req);
+  const where = { organizationId: ctx.organizationId, deletedAt: null };
+  const [invoices, total] = await Promise.all([
+    prisma.invoice.findMany({
+      where,
+      include: { booking: { include: { guest: true } } },
+      orderBy: { issueDate: 'desc' },
+      skip: pagination.skip,
+      take: pagination.take,
+    }),
+    prisma.invoice.count({ where }),
+  ]);
+  return jsonOk(paginatedOk(invoices, total, pagination));
 }
 
 export async function POST(req: NextRequest) {
@@ -39,45 +46,84 @@ export async function POST(req: NextRequest) {
 
   let booking = null;
   if (d.bookingId) {
-    booking = await prisma.booking.findFirst({ where: { id: d.bookingId, organizationId: ctx.organizationId } });
+    booking = await prisma.booking.findFirst({ where: { id: d.bookingId, organizationId: ctx.organizationId }, include: { guest: true, property: true } });
     if (!booking) return jsonError('Invalid booking', 400);
   }
-  const org = await prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { currency: true } });
+  const org = await prisma.organization.findUnique({ where: { id: ctx.organizationId }, select: { currency: true, state: true, gstin: true, sacCode: true, legalName: true } });
 
   const items = d.items.map((it) => {
-    const total = it.quantity * it.unitPrice;
-    const tax = total * (it.taxRate / 100);
-    return { ...it, total: total + tax };
+    const total = Math.round(it.quantity * it.unitPrice * 100) / 100;
+    const tax = Math.round(total * (it.taxRate / 100) * 100) / 100;
+    return { ...it, total: Math.round((total + tax) * 100) / 100 };
   });
-  const subtotal = items.reduce((s, i) => s + (i.quantity * i.unitPrice), 0);
-  const taxAmount = items.reduce((s, i) => s + (i.total - (i.quantity * i.unitPrice)), 0);
-  const total = items.reduce((s, i) => s + i.total, 0);
+  const subtotal = Math.round(items.reduce((s, i) => s + (i.quantity * i.unitPrice), 0) * 100) / 100;
+  const taxAmount = Math.round(items.reduce((s, i) => s + (i.total - (i.quantity * i.unitPrice)), 0) * 100) / 100;
+  const total = Math.round(items.reduce((s, i) => s + i.total, 0) * 100) / 100;
 
-  const count = await prisma.invoice.count({ where: { organizationId: ctx.organizationId } });
-  const invoiceNumber = `INV-${String(count + 1).padStart(5, '0')}`;
+  // GST calculation: CGST+SGST (intra-state) or IGST (inter-state)
+  const avgTaxRate = subtotal > 0 ? Math.round((taxAmount / subtotal) * 100 * 100) / 100 : 0;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+  const guestState = booking?.guest?.state || null;
+  const isIntraState = org?.state && guestState && org.state === guestState;
+  if (isIntraState) {
+    cgstAmount = Math.round(taxAmount / 2 * 100) / 100;
+    sgstAmount = Math.round((taxAmount - cgstAmount) * 100) / 100;
+  } else {
+    igstAmount = taxAmount;
+  }
 
-  const invoice = await prisma.invoice.create({
-    data: {
-      organizationId: ctx.organizationId,
-      bookingId: d.bookingId || null,
-      invoiceNumber,
-      status: 'DRAFT',
-      issueDate: new Date(),
-      dueDate: d.dueDate ? new Date(d.dueDate) : daysFromNow(14),
-      subtotal, taxAmount, discount: 0, total,
-      paidAmount: 0, balance: total, currency: org?.currency || 'INR',
-      notes: d.notes,
-      items: { create: items.map((i) => ({
-        description: i.description,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        taxRate: i.taxRate,
-        total: i.total,
-      })) },
-    },
-    include: { items: true },
-  });
+  // Use MAX() invoice number to prevent duplicates after deletions, with retry for collisions
+  let invoiceNumber: string;
+  let retries = 0;
+  while (retries < 5) {
+    const maxInvoice = await prisma.invoice.findFirst({
+      where: { organizationId: ctx.organizationId },
+      orderBy: { invoiceNumber: 'desc' },
+      select: { invoiceNumber: true },
+    });
+    let nextNum = 1;
+    if (maxInvoice?.invoiceNumber) {
+      const match = maxInvoice.invoiceNumber.match(/INV-(\d+)/);
+      if (match) nextNum = parseInt(match[1], 10) + 1;
+    }
+    invoiceNumber = `INV-${String(nextNum).padStart(5, '0')}`;
+    try {
+      const invoice = await prisma.invoice.create({
+        data: {
+          organizationId: ctx.organizationId,
+          bookingId: d.bookingId || null,
+          invoiceNumber,
+          status: 'DRAFT',
+          issueDate: new Date(),
+          dueDate: d.dueDate ? new Date(d.dueDate) : daysFromNow(14),
+          subtotal, taxAmount, cgstAmount, sgstAmount, igstAmount,
+          gstRate: avgTaxRate,
+          sacCode: org?.sacCode || '9961',
+          discount: 0, total,
+          paidAmount: 0, balance: total, currency: org?.currency || 'INR',
+          notes: d.notes,
+          items: { create: items.map((i) => ({
+            description: i.description,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            taxRate: i.taxRate,
+            total: i.total,
+          })) },
+        },
+        include: { items: true },
+      });
 
-  await logActivity({ organizationId: ctx.organizationId, userId: ctx.userId, action: 'INVOICE_SENT', entity: 'Invoice', entityId: invoice.id, description: `Created invoice ${invoice.invoiceNumber}` });
-  return jsonOk(invoice, 201);
+      await logActivity({ organizationId: ctx.organizationId, userId: ctx.userId, action: 'INVOICE_SENT', entity: 'Invoice', entityId: invoice.id, description: `Created invoice ${invoice.invoiceNumber}` });
+      return jsonOk(invoice, 201);
+    } catch (e: any) {
+      if (e?.code === 'P2002') {
+        retries++;
+        continue;
+      }
+      throw e;
+    }
+  }
+  return jsonError('Failed to generate unique invoice number', 500);
 }

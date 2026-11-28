@@ -1,105 +1,215 @@
-# PMS — Production Property Management SaaS
+# PMS — Property Management System
 
-A production-grade, multi-tenant Property Management System (PMS) for hotels, hostels, vacation rentals, serviced apartments and boutique properties. Built with **Next.js 14**, **Prisma**, **NextAuth**, and **Tailwind CSS**.
+A modern, Property Management System for hotels, hostels, vacation rentals, serviced apartments and boutique properties.
 
-## Features
+## Getting Started
 
-- **Multi-tenant by design** — each organization has isolated data, users and billing
-- **Properties & units** — hotels, apartments, villas, hostels, B&Bs with rich unit inventory
-- **Unit types** — categories with base price, occupancy, bed/bath config and amenities
-- **Reservations** — full booking lifecycle (pending → confirmed → checked-in → checked-out) with availability checks, multi-channel source tracking, and guest counts
-- **Guest CRM** — unified guest profiles with stay history, VIP levels, marketing consent
-- **Rate plans** — base rates, refundable/non-refundable, meal plans, min/max stay
-- **Calendar** — 14-day reservation timeline across units
-- **Housekeeping** — task board with status workflow, priorities, assignees, auto-generated tasks
-- **Maintenance** — ticket queue with priorities, costs, vendor assignment
-- **Invoices & payments** — multi-method payments, auto balance updates, status tracking
-- **Expenses** — categorized outgoings with monthly comparisons
-- **Reports** — revenue, occupancy, ADR, RevPAR, source performance, top guests
-- **Staff & roles** — role-based access control (Owner, Admin, Manager, Receptionist, Housekeeper, Accountant) with invite links
-- **Activity log** — full audit trail of changes
-- **Settings** — organization profile, branding, plan & billing management
-- **Beautiful landing page** — marketing site with features, modules, pricing and FAQ
+### Prerequisites
 
-## Tech Stack
+- **Node.js** 18+ and **npm**
+- **PostgreSQL** 16 (local or hosted — Supabase, Neon, Railway, etc.)
 
-- **Framework**: Next.js 14 (App Router) + TypeScript
-- **Database**: PostgreSQL (Prisma ORM)
-- **Auth**: NextAuth.js with JWT sessions, Credentials provider
-- **UI**: Tailwind CSS, Radix UI primitives, custom shadcn-style components
-- **Validation**: Zod
-- **Forms**: React Hook Form
-- **Charts**: Recharts
-- **Icons**: Lucide React
-- **Deployment**: Docker + Docker Compose
-
-## Quick Start (Docker)
+### 1. Clone & Install
 
 ```bash
-git clone <repo>
-cd pms-saas
-cp .env.example .env
-# Edit .env and set NEXTAUTH_SECRET
-docker compose up -d
+git clone https://github.com/CharanBantumilli/PMS.git
+cd pms
+npm install
 ```
 
-Open http://localhost:3000, create an account, and you're in.
+### 2. Database Setup
 
-## Local Development
+**Option A — Docker (all platforms)**
 
 ```bash
-# 1. Install dependencies
-npm install
+docker run -d --name pms-db \
+  -e POSTGRES_USER=pms \
+  -e POSTGRES_PASSWORD=pms123 \
+  -e POSTGRES_DB=pms_saas \
+  -p 5432:5432 postgres:16-alpine
+```
 
-# 2. Set up the database (PostgreSQL)
-# Option A: use Docker for just the DB
-docker run -d --name pms-pg -e POSTGRES_USER=pms -e POSTGRES_PASSWORD=pms123 -e POSTGRES_DB=pms_saas -p 5432:5432 postgres:16-alpine
+**Option B — Local PostgreSQL**
 
-# 3. Configure environment
-cp .env.example .env
-# Edit .env if needed
+**macOS (Homebrew):**
+```bash
+brew install postgresql@16
+brew services start postgresql@16
+createdb pms_saas
+```
 
-# 4. Push schema and generate Prisma client
+**Ubuntu / Debian:**
+```bash
+sudo apt update
+sudo apt install postgresql postgresql-contrib
+sudo systemctl start postgresql
+sudo -u postgres createdb pms_saas
+sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'pms123';"
+```
+
+**Windows:**
+1. Download the installer from https://www.postgresql.org/download/windows/
+2. Run the installer — set port to `5432`, password to `pms123`
+3. During installation, make sure to check "Stack Builder" and install PostGIS if prompted
+4. Open **pgAdmin** (installed with PostgreSQL) or use the SQL Shell:
+   ```sql
+   CREATE DATABASE pms_saas;
+   ```
+
+**Option C — Hosted (Supabase, Neon, etc.)**
+
+Copy the connection string from your provider and paste it as `DATABASE_URL` in `.env`.
+
+### 3. Environment Variables
+
+Create a `.env` file in the project root:
+
+```.env
+# Database (replace with your PostgreSQL connection string)
+DATABASE_URL="postgresql://postgres:pms123@localhost:5432/pms_saas"
+
+# NextAuth (required)
+NEXTAUTH_SECRET="generate-a-random-secret-at-least-32-characters"
+NEXTAUTH_URL="http://localhost:3000"
+
+# App
+APP_URL="http://localhost:3000"
+```
+
+That's all you need to get started.
+
+### 4. Push Schema & Start
+
+```bash
 npx prisma db push
 npx prisma generate
-
-# 5. (Optional) Seed demo data
-npm run db:seed
-
-# 6. Start dev server
 npm run dev
 ```
 
-Demo credentials after seeding: `demo@azurebay.com` / `demo1234`
+Open **http://localhost:3000**.
 
-## Environment Variables
+---
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://pms:pms123@localhost:5432/pms_saas` |
-| `NEXTAUTH_URL` | Base URL of the app | `http://localhost:3000` |
-| `NEXTAUTH_SECRET` | JWT signing secret (REQUIRED in production) | — |
-| `APP_URL` | Public app URL used in invitation links | `http://localhost:3000` |
-| `STRIPE_SECRET_KEY` | Stripe API key for billing | — |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret | — |
+## Usage
 
-## Architecture
+### Register Your Property
 
-### Multi-tenancy
-Every business entity (Property, Unit, Booking, Guest, Invoice, etc.) carries an `organizationId`. Middleware enforces authentication; API helpers scope all queries to the caller's organization.
+1. Go to **http://localhost:3000/register**
+2. Enter your **property/company name** and choose a workspace URL
+3. Enter your **name**, **email**, and **password**
+4. A 6-digit OTP will appear on screen (dev mode) — enter it to verify
+5. Your organization is created and you're logged in as **Owner**
 
-### Roles
-- `OWNER` — full control, billing, can delete organization
-- `ADMIN` — manage staff, settings, all data
-- `MANAGER` — manage properties, units, bookings, operations
-- `RECEPTIONIST` — create bookings, check-in/out, record payments
-- `HOUSEKEEPER` — housekeeping tasks only
-- `ACCOUNTANT` — invoices, payments, expenses, reports
+### Set Up Your Property
 
-### Data Model
-See `prisma/schema.prisma` — 30+ models covering the full PMS domain.
+1. Go to **Properties** → click **Add Property**
+2. Fill in details: name, code (e.g. `GH`), type (Hotel/Apartment/etc.), address, contact info
+3. Go to **Unit Types** → add room categories (e.g. "Deluxe Room", "Suite") with base pricing and bed config
+4. Go to **Units** → add individual rooms (e.g. "101", "102") and assign them to a unit type
+5. Go to **Rate Plans** → create pricing plans (e.g. "Standard Rate" at ₹5,000/night)
 
-## Scripts
+### Create Bookings
+
+1. Go to **Bookings** → click **New Booking**
+2. Select a **guest** (or create one), **property**, **unit**, and **rate plan**
+3. Set **arrival/departure dates**, guest counts
+4. The system calculates the total automatically
+5. Booking starts as **Pending** → **Check-in** when guest arrives → **Check-out** when they leave
+
+### Manage Guests
+
+- **Guests** page shows all guest profiles with contact info, stay history, and lifetime spend
+- VIP levels and marketing consent flags help segment guests
+- DPDPA-compliant: guests can request data export or erasure
+
+### Finance
+
+- **Invoices** are created automatically or manually per booking
+- **Payments** can be recorded via Cash, Card, UPI, Bank Transfer, or Razorpay
+- **Expenses** track property outgoings by category (Utilities, Supplies, Maintenance, etc.)
+- **Reports** show revenue, occupancy, ADR, RevPAR, and source performance
+
+### Housekeeping & Maintenance
+
+- **Housekeeping** — assign cleaning/inspection tasks per unit with priorities and status tracking
+- **Maintenance** — log issues (plumbing, HVAC, electrical) and track resolution
+
+### Staff Management
+
+1. Go to **Settings** → **Staff**
+2. Click **Invite** to add team members with a role:
+   - **Admin** — full access except billing
+   - **Manager** — properties, units, bookings, operations
+   - **Receptionist** — bookings, check-in/out, payments
+   - **Housekeeper** — housekeeping tasks only
+   - **Accountant** — invoices, payments, expenses, reports
+3. Staff receive an invite link via email (or share the link manually)
+
+### Settings
+
+- **Organization** — name, logo, GSTIN, SAC code, branding color, check-in/out times
+- **Integrations** — configure SMTP for email, Razorpay for payments, Slack for alerts
+- **Staff** — manage team roles and permissions
+- **Security** — change password, manage active sessions
+
+---
+
+## Razorpay Setup (Optional)
+
+For accepting payments via Razorpay:
+
+1. Create a Razorpay account at https://razorpay.com
+2. Get your **Key ID** and **Key Secret** from the Razorpay Dashboard
+3. In the app, go to **Settings** → **Integrations** → enter Razorpay credentials
+4. Set up a webhook pointing to `https://your-domain.com/api/payments/razorpay/webhook` with events:
+   - `payment.captured`
+   - `payment.failed`
+   - `refund.created`
+
+---
+
+## Email / SMTP Setup (Optional)
+
+Without SMTP, OTP codes are displayed on-screen (dev mode). For production:
+
+1. Go to **Settings** → **Integrations** → **SMTP**
+2. Enter your SMTP host, port, username, password, and from email
+3. Gmail example:
+   - Host: `smtp.gmail.com`, Port: `587`
+   - Username: your Gmail address
+   - Password: App-specific password (not your regular password)
+
+---
+
+## Deployment
+
+### Docker
+
+```bash
+docker compose up -d
+```
+
+### Manual
+
+```bash
+npm run build
+npm start
+```
+
+### Production Checklist
+
+- [ ] Set a strong `NEXTAUTH_SECRET` (run `openssl rand -base64 32` on macOS/Linux, or use https://generate-secret.vercel.app/32)
+- [ ] Use a managed PostgreSQL (RDS, Supabase, Neon)
+- [ ] Put behind HTTPS (Caddy, Nginx, Cloudflare)
+- [ ] Configure Razorpay for payments
+- [ ] Set up SMTP for email delivery
+- [ ] Set `SENTRY_DSN` for error monitoring (optional)
+- [ ] Configure S3/R2 for file uploads (optional)
+- [ ] Set up database backups
+
+---
+
+## Commands
 
 ```bash
 npm run dev          # Start dev server
@@ -107,20 +217,30 @@ npm run build        # Production build
 npm start            # Run production build
 npm run typecheck    # TypeScript check
 npm run lint         # ESLint
-npm run db:push      # Push schema to database
-npm run db:generate  # Generate Prisma client
-npm run db:seed      # Seed demo data
-npm run db:studio    # Open Prisma Studio
+npx prisma db push   # Push schema changes to database
+npx prisma generate  # Regenerate Prisma client
+npx prisma studio    # Open database browser
 ```
 
-## Deployment
+---
 
-The included `Dockerfile` produces a standalone Next.js build. Use `docker compose` for the full stack (app + Postgres). For production:
+## Tech Stack
 
-1. Set a strong `NEXTAUTH_SECRET` (`openssl rand -base64 32`)
-2. Use a managed PostgreSQL (RDS, Supabase, Neon, etc.)
-3. Put behind HTTPS (Caddy, Nginx, Cloudflare)
-4. Configure Stripe for billing
-5. Set up email delivery for invitations (SMTP/SendGrid/Resend)
-6. Configure backups
+| Layer | Technology |
+|-------|-----------|
+| Framework | Next.js 14 (App Router) |
+| Language | TypeScript |
+| Database | PostgreSQL 16 |
+| ORM | Prisma v5.22 |
+| Auth | NextAuth.js (JWT sessions) |
+| UI | Tailwind CSS 3, Radix UI, shadcn/ui |
+| Validation | Zod |
+| Charts | Recharts v2 |
+| Payments | Razorpay |
+| Email | Nodemailer (SMTP) |
 
+---
+
+## License
+
+MIT

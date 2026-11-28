@@ -7,7 +7,7 @@ import { PATCH as patchGuest, DELETE as deleteGuest } from '@/app/api/guests/[id
 
 function mockSession(role: string = 'OWNER', orgId: string = 'org-1', userId: string = 'user-1') {
   vi.mocked(getServerSession).mockResolvedValue({
-    user: { id: userId, email: 't@t.com', organizationId: orgId, organizationSlug: 'test', role, isSuperAdmin: false },
+    user: { id: userId, email: 't@t.com', organizationId: orgId, organizationSlug: 'test', role },
     expires: '2099-01-01',
   } as any);
   vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: orgId } as any);
@@ -20,6 +20,7 @@ const patch = (p: string, body: any) => new NextRequest(`http://localhost:3000${
 describe('GET /api/guests — read access is open to every staff role', () => {
   beforeEach(() => {
     vi.mocked(prisma.guest.findMany).mockResolvedValue([{ id: 'g1' }, { id: 'g2' }] as any);
+    vi.mocked(prisma.guest.count).mockResolvedValue(2);
   });
 
   for (const role of ['OWNER', 'ADMIN', 'MANAGER', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPER']) {
@@ -27,7 +28,9 @@ describe('GET /api/guests — read access is open to every staff role', () => {
       mockSession(role);
       const res = await listGuests(get('/api/guests'));
       expect(res.status).toBe(200);
-      expect((await res.json())).toHaveLength(2);
+      const body = await res.json();
+      expect(body.data).toHaveLength(2);
+      expect(body.pagination.total).toBe(2);
     });
   }
 
@@ -96,10 +99,10 @@ describe('PATCH & DELETE /api/guests/[id]', () => {
   it('owner can delete and it is scoped to their org', async () => {
     mockSession('OWNER');
     vi.mocked(prisma.guest.findFirst).mockResolvedValue({ id: 'g1', organizationId: 'org-1', firstName: 'Aarav', lastName: 'Sharma' } as any);
-    vi.mocked(prisma.guest.delete).mockResolvedValueOnce({ id: 'g1' } as any);
+    vi.mocked(prisma.guest.update).mockResolvedValueOnce({ id: 'g1' } as any);
     const res = await deleteGuest(new NextRequest('http://localhost:3000/api/guests/g1', { method: 'DELETE' }), { params: { id: 'g1' } });
     expect(res.status).toBe(200);
-    expect(vi.mocked(prisma.guest.delete)).toHaveBeenCalledWith({ where: { id: 'g1' } });
+    expect(vi.mocked(prisma.guest.update)).toHaveBeenCalledWith({ where: { id: 'g1' }, data: { deletedAt: expect.any(Date) } });
   });
 
   it('guest from another org behaves as 404 (tenant isolation)', async () => {

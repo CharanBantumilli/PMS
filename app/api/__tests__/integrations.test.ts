@@ -9,7 +9,7 @@ function mockSession(role: string = 'OWNER', orgId: string = 'org-1') {
   vi.mocked(getServerSession).mockResolvedValue({
     user: {
       id: 'user-1', email: 'test@test.com', organizationId: orgId, organizationSlug: 'test',
-      role, isSuperAdmin: false,
+      role,
     },
     expires: '2099-01-01',
   } as any);
@@ -29,15 +29,15 @@ describe('GET /api/integrations', () => {
 
   it('returns saved integrations with secrets masked', async () => {
     vi.mocked(prisma.integrationConfig.findMany).mockResolvedValueOnce([
-      { id: 'i1', type: 'WHATSAPP', name: 'WhatsApp Business', isEnabled: true, lastSyncAt: null, errorMessage: null,
-        config: { phoneNumberId: '123', accessToken: 'EAAGsupersecret99' } },
+      { id: 'i1', type: 'SMTP', name: 'Email SMTP', isEnabled: true, lastSyncAt: null, errorMessage: null,
+        config: { host: 'smtp.gmail.com', port: 587, username: 'u', password: 'supersecretpassword99', fromEmail: 'f@f.in' } },
     ] as any);
     const res = await listIntegrations();
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toHaveLength(1);
-    expect(body[0].config.accessToken).toMatch(/^••••/);
-    expect(JSON.stringify(body)).not.toContain('EAAGsupersecret99');
+    expect(body[0].config.password).toMatch(/^••••/);
+    expect(JSON.stringify(body)).not.toContain('supersecretpassword99');
   });
 
   it('returns 401 when unauthenticated', async () => {
@@ -53,58 +53,58 @@ describe('POST /api/integrations', () => {
 
   it('rejects non-admin roles', async () => {
     mockSession('RECEPTIONIST');
-    const res = await saveIntegration(jsonReq('/api/integrations', { name: 'WhatsApp Business', type: 'WHATSAPP' }));
+    const res = await saveIntegration(jsonReq('/api/integrations', { name: 'Email SMTP', type: 'SMTP' }));
     expect(res.status).toBe(403);
   });
 
   it('blocks enabling when required config fields are missing', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue(null);
-    const res = await saveIntegration(jsonReq('/api/integrations', { name: 'WhatsApp Business', type: 'WHATSAPP', isEnabled: true }));
+    const res = await saveIntegration(jsonReq('/api/integrations', { name: 'Email SMTP', type: 'SMTP', isEnabled: true }));
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toMatch(/Phone number ID is required/);
+    expect(body.error).toMatch(/SMTP host is required/);
   });
 
   it('saves a valid config and returns it masked', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.integrationConfig.upsert).mockImplementationOnce(((args: any) => {
       return Promise.resolve({
-        id: 'i-new', type: 'WHATSAPP', name: args.create.name, isEnabled: true,
+        id: 'i-new', type: 'SMTP', name: args.create.name, isEnabled: true,
         lastSyncAt: null, errorMessage: null, config: args.create.config,
       }) as any;
     }) as any);
 
     console.log('UPSERT CALLS SO FAR:', JSON.stringify(vi.mocked(prisma.integrationConfig.upsert).mock.calls));
     const res = await saveIntegration(jsonReq('/api/integrations', {
-      name: 'WhatsApp Business', type: 'WHATSAPP',
-      config: { phoneNumberId: '123456789', accessToken: 'EAAGbrandnewtoken42' },
+      name: 'Email SMTP', type: 'SMTP',
+      config: { host: 'smtp.gmail.com', port: 587, username: 'u', password: 'brandnewtoken42', fromEmail: 'f@f.in' },
     }));
     console.log('UPSERT CALLS AFTER:', JSON.stringify(vi.mocked(prisma.integrationConfig.upsert).mock.calls));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.config.accessToken).toMatch(/^••••/);
-    expect(JSON.stringify(body)).not.toContain('EAAGbrandnewtoken42');
+    expect(body.config.password).toMatch(/^••••/);
+    expect(JSON.stringify(body)).not.toContain('brandnewtoken42');
     const upsertArgs = vi.mocked(prisma.integrationConfig.upsert).mock.calls.at(-1)![0] as any;
-    expect(upsertArgs.create.config.accessToken).toBe('EAAGbrandnewtoken42');
+    expect(upsertArgs.create.config.password).toBe('brandnewtoken42');
   });
 
   it('merges masked re-saves with stored secrets instead of overwriting them', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue({
-      id: 'i1', type: 'WHATSAPP', organizationId: 'org-1',
-      config: { phoneNumberId: 'old-phone', accessToken: 'stored-secret-token' },
+      id: 'i1', type: 'SMTP', organizationId: 'org-1',
+      config: { host: 'smtp.gmail.com', port: 587, username: 'u', password: 'stored-secret-password', fromEmail: 'f@f.in' },
     } as any);
     vi.mocked(prisma.integrationConfig.upsert).mockImplementationOnce(((args: any) => {
-      return Promise.resolve({ id: 'i1', type: 'WHATSAPP', config: args.update.config } as any);
+      return Promise.resolve({ id: 'i1', type: 'SMTP', config: args.update.config } as any);
     }) as any);
 
     const res = await saveIntegration(jsonReq('/api/integrations', {
-      name: 'WhatsApp Business', type: 'WHATSAPP',
-      config: { phoneNumberId: 'new-phone', accessToken: '••••oken' }, // user did not retype secret
+      name: 'Email SMTP', type: 'SMTP',
+      config: { host: 'smtp.new.in', port: 465, username: 'u', password: '••••word99', fromEmail: 'f@f.in' },
     }));
     expect(res.status).toBe(200);
     const upsertArgs = vi.mocked(prisma.integrationConfig.upsert).mock.calls.at(-1)![0] as any;
-    expect(upsertArgs.update.config.accessToken).toBe('stored-secret-token'); // preserved
-    expect(upsertArgs.update.config.phoneNumberId).toBe('new-phone');         // updated
+    expect(upsertArgs.update.config.password).toBe('stored-secret-password');
+    expect(upsertArgs.update.config.host).toBe('smtp.new.in');
   });
 
   it('rejects unknown integration types', async () => {
@@ -112,11 +112,10 @@ describe('POST /api/integrations', () => {
     expect(res.status).toBe(400);
   });
 
-  it('allows CUSTOM_WEBHOOK without a preset definition card', async () => {
+  it('rejects unknown types without a preset definition card', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue(null);
-    vi.mocked(prisma.integrationConfig.upsert).mockResolvedValue({ id: 'i2', type: 'CUSTOM_WEBHOOK', config: { url: 'https://x.dev/h' } } as any);
     const res = await saveIntegration(jsonReq('/api/integrations', { name: 'Custom Webhook', type: 'CUSTOM_WEBHOOK', isEnabled: true, config: { url: 'https://x.dev/h' } }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
   });
 });
 
@@ -144,7 +143,7 @@ describe('POST /api/integrations/test', () => {
 
   it('returns 404 when the integration has never been configured', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue(null);
-    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'WHATSAPP' }));
+    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'STRIPE' }));
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.error).toMatch(/not configured/i);
@@ -165,23 +164,23 @@ describe('POST /api/integrations/test', () => {
 
   it('reports incomplete configuration and persists the error message', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue({
-      id: 'i1', type: 'WHATSAPP', errorMessage: null, config: {},
+      id: 'i1', type: 'SMTP', errorMessage: null, config: {},
     } as any);
-    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'WHATSAPP' }));
+    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'SMTP' }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(false);
-    expect(body.message).toMatch(/Phone number ID is required/);
+    expect(body.message).toMatch(/SMTP host is required/);
     expect(vi.mocked(prisma.integrationConfig.update)).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'i1' }, data: { errorMessage: expect.stringContaining('Phone number ID') } })
+      expect.objectContaining({ where: { id: 'i1' }, data: { errorMessage: expect.stringContaining('SMTP host') } })
     );
   });
 
   it('stamps lastSyncAt and clears errorMessage on success', async () => {
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue({
-      id: 'i1', type: 'CUSTOM_WEBHOOK', errorMessage: 'old failure', config: { url: 'https://example.com/hook' },
+      id: 'i1', type: 'STRIPE', errorMessage: 'old failure', config: { secretKey: 'sk_test_123' },
     } as any);
-    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'CUSTOM_WEBHOOK' }));
+    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'STRIPE' }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(true);
@@ -192,16 +191,16 @@ describe('POST /api/integrations/test', () => {
   });
 
   it('persists provider failures so the UI can show an Error badge', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Malformed access token' } }) })));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Invalid API Key provided' } }) })));
     vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue({
-      id: 'i1', type: 'WHATSAPP', errorMessage: null, config: { phoneNumberId: '123', accessToken: 'bad' },
+      id: 'i1', type: 'STRIPE', errorMessage: null, config: { secretKey: 'sk_test_bad' },
     } as any);
-    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'WHATSAPP' }));
+    const res = await testIntegrationRoute(jsonReq('/api/integrations/test', { type: 'STRIPE' }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.ok).toBe(false);
-    expect(body.message).toBe('Malformed access token');
+    expect(body.message).toBe('Invalid API Key provided');
     const updateCall = vi.mocked(prisma.integrationConfig.update).mock.calls.at(-1)![0] as any;
-    expect(updateCall.data.errorMessage).toBe('Malformed access token');
+    expect(updateCall.data.errorMessage).toBe('Invalid API Key provided');
   });
 });

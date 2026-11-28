@@ -29,7 +29,9 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
           <p className="text-sm text-slate-600">{property._count.units} unit{property._count.units !== 1 ? 's' : ''} · Code {property.code}</p>
         </div>
         <div className="flex gap-2">
-          <Link href={`/dashboard/units?propertyId=${property.id}`} className="rounded-md border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">View units</Link>
+          <Link href={`/dashboard/properties/units?propertyId=${property.id}`} className="rounded-md border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">View units</Link>
+          <Link href={`/dashboard/reservations/bookings?propertyId=${property.id}`} className="rounded-md border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">Bookings</Link>
+          <Link href={`/dashboard/operations/housekeeping`} className="rounded-md border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">Housekeeping</Link>
         </div>
       </div>
 
@@ -42,7 +44,6 @@ export default async function PropertyDetailPage({ params }: { params: { id: str
             code: property.code,
             type: property.type,
             description: property.description,
-            starRating: property.starRating,
             addressLine1: property.addressLine1,
             city: property.city,
             state: property.state,

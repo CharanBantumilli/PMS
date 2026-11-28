@@ -8,8 +8,31 @@ export async function GET(req: NextRequest) {
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
   const { searchParams } = new URL(req.url);
   const propertyId = searchParams.get('propertyId');
+  const arrivalDate = searchParams.get('arrivalDate');
+  const departureDate = searchParams.get('departureDate');
+
+  const where: any = { organizationId: ctx.organizationId };
+  if (propertyId) where.propertyId = propertyId;
+
+  if (arrivalDate && departureDate) {
+    where.status = { notIn: ['OUT_OF_ORDER', 'OUT_OF_SERVICE'] };
+    where.isActive = true;
+    where.id = {
+      notIn: await prisma.booking.findMany({
+        where: {
+          organizationId: ctx.organizationId,
+          status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] },
+          arrivalDate: { lt: new Date(departureDate) },
+          departureDate: { gt: new Date(arrivalDate) },
+          deletedAt: null,
+        },
+        select: { unitId: true },
+      }).then((bks) => bks.map((b) => b.unitId).filter(Boolean)),
+    };
+  }
+
   const units = await prisma.unit.findMany({
-    where: { organizationId: ctx.organizationId, ...(propertyId ? { propertyId } : {}) },
+    where,
     include: { property: true, unitType: true },
     orderBy: [{ property: { name: 'asc' } }, { number: 'asc' }],
   });

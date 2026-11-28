@@ -11,8 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AlertTriangle, Loader2, Settings2, PlugZap, CheckCircle2, ExternalLink, MessageCircle, Send, type LucideIcon } from 'lucide-react';
 import {
-  StripeIcon, WhatsAppIcon, TwilioIcon, EmailIcon, QuickBooksIcon, XeroIcon,
-  SlackIcon, ZapierIcon, BookingComIcon, AirbnbIcon, WebhookBrandIcon, ApiKeyBrandIcon,
+  StripeIcon, EmailIcon, SlackIcon, ZapierIcon, WhatsAppIcon, RazorpayIcon,
 } from './brand-icons';
 import toast from 'react-hot-toast';
 
@@ -38,17 +37,31 @@ type AvailableIntegration = {
 };
 
 const AVAILABLE_INTEGRATIONS: AvailableIntegration[] = [
+  { type: 'RAZORPAY', name: 'Razorpay', description: 'Collect online payments for bookings via cards, UPI, netbanking and wallets.', Icon: RazorpayIcon as any, category: 'payments', realProvider: true },
   { type: 'STRIPE', name: 'Stripe', description: 'Accept card payments, set up subscriptions and automate billing.', Icon: StripeIcon as any, category: 'payments', realProvider: true },
-  { type: 'WHATSAPP', name: 'WhatsApp Business', description: 'Send booking confirmations, invoices, check-in reminders and review requests via WhatsApp.', Icon: WhatsAppIcon as any, category: 'messaging', realProvider: true },
+  { type: 'WHATSAPP', name: 'WhatsApp', description: 'Send booking confirmations, upload links and allocation alerts to guests on WhatsApp.', Icon: WhatsAppIcon as any, category: 'messaging', realProvider: true },
   { type: 'SMTP', name: 'Email (SMTP)', description: 'Send transactional emails for bookings, invoices and invitations.', Icon: EmailIcon as any, category: 'messaging', realProvider: true },
-  { type: 'TWILIO', name: 'Twilio SMS', description: 'Send SMS notifications for bookings, check-in reminders and OTPs.', Icon: TwilioIcon as any, category: 'messaging', realProvider: true },
-  { type: 'QUICKBOOKS', name: 'QuickBooks', description: 'Sync invoices, payments and expenses with QuickBooks Online.', Icon: QuickBooksIcon as any, category: 'accounting', realProvider: true },
-  { type: 'XERO', name: 'Xero', description: 'Two-way sync of financial data with Xero accounting.', Icon: XeroIcon as any, category: 'accounting', realProvider: true },
   { type: 'SLACK', name: 'Slack', description: 'Get real-time notifications in Slack channels for new bookings and incidents.', Icon: SlackIcon as any, category: 'automation', realProvider: true },
   { type: 'ZAPIER', name: 'Zapier', description: 'Connect to 5,000+ apps through Zapier workflows and webhooks.', Icon: ZapierIcon as any, category: 'automation', realProvider: true },
 ];
 
 const FIELDS: Record<string, { key: string; label: string; input: string; required: boolean; help?: string; options?: { value: string; label: string }[]; placeholder?: string }[]> = {
+  RAZORPAY: [
+    { key: 'keyId', label: 'Key ID', input: 'text', required: true, placeholder: 'rzp_live_… / rzp_test_…' },
+    { key: 'keySecret', label: 'Key Secret', input: 'password', required: true },
+    { key: 'webhookSecret', label: 'Webhook Secret', input: 'password', required: false, help: 'Used to verify payment webhooks' },
+  ],
+  WHATSAPP: [
+    { key: 'phoneNumberId', label: 'Phone number ID', input: 'text', required: true, placeholder: '1098…', help: 'Meta App → WhatsApp → API Setup' },
+    { key: 'accessToken', label: 'Permanent access token', input: 'password', required: true, help: 'System-user token (not a temporary token)' },
+    { key: 'businessAccountId', label: 'Business account ID', input: 'text', required: false },
+    { key: 'apiVersion', label: 'Graph API version', input: 'text', required: false, placeholder: 'v20.0' },
+    { key: 'defaultCountryCode', label: 'Default country code', input: 'text', required: false, placeholder: '91', help: 'Prepended when a number lacks a country code' },
+    { key: 'templateBookingConfirmation', label: 'Template: booking confirmation', input: 'text', required: false, placeholder: 'booking_confirmation' },
+    { key: 'templateAadharUpload', label: 'Template: Aadhar upload link', input: 'text', required: false, placeholder: 'aadhar_upload_link' },
+    { key: 'templateBedAllocated', label: 'Template: bed allocated', input: 'text', required: false, placeholder: 'bed_allocated' },
+    { key: 'templateSurfSessionAllocated', label: 'Template: surf session allocated', input: 'text', required: false, placeholder: 'surf_session_allocated' },
+  ],
   STRIPE: [
     { key: 'secretKey', label: 'Secret key', input: 'password', required: true, placeholder: 'sk_live_… / sk_test_…' },
     { key: 'publishableKey', label: 'Publishable key', input: 'text', required: false, placeholder: 'pk_live_…' },
@@ -62,17 +75,6 @@ const FIELDS: Record<string, { key: string; label: string; input: string; requir
     { key: 'fromEmail', label: 'From address', input: 'text', required: true, placeholder: 'reservations@yourhotel.in' },
     { key: 'fromName', label: 'From name', input: 'text', required: false },
   ],
-  TWILIO: [
-    { key: 'accountSid', label: 'Account SID', input: 'text', required: true, placeholder: 'AC…' },
-    { key: 'authToken', label: 'Auth token', input: 'password', required: true },
-    { key: 'fromNumber', label: 'From number', input: 'text', required: true, placeholder: '+1415…' },
-  ],
-  WHATSAPP: [
-    { key: 'phoneNumberId', label: 'Phone number ID', input: 'text', required: true, placeholder: '1234567890', help: 'From Meta Business Suite > WhatsApp > Phone Numbers' },
-    { key: 'accessToken', label: 'Permanent access token', input: 'password', required: true, help: 'System user token from Meta Business Suite > System Users' },
-    { key: 'businessAccountId', label: 'WhatsApp Business Account ID', input: 'text', required: false, placeholder: 'WAB…', help: 'Optional, used for template management' },
-    { key: 'verifyToken', label: 'Webhook verify token', input: 'password', required: false, help: 'Any random string for webhook verification' },
-  ],
   SLACK: [
     { key: 'mode', label: 'Connection mode', input: 'select', required: true, options: [{ value: 'bot', label: 'Bot token (recommended)' }, { value: 'webhook', label: 'Incoming webhook' }] },
     { key: 'botToken', label: 'Bot token (xoxb-…)', input: 'password', required: false, help: 'Required for bot token mode' },
@@ -82,32 +84,15 @@ const FIELDS: Record<string, { key: string; label: string; input: string; requir
   ZAPIER: [
     { key: 'webhookUrl', label: 'Zapier webhook URL', input: 'url', required: true, placeholder: 'https://hooks.zapier.com/hooks/catch/…' },
   ],
-  QUICKBOOKS: [
-    { key: 'realmId', label: 'Company (Realm) ID', input: 'text', required: true },
-    { key: 'clientId', label: 'Client ID', input: 'text', required: true },
-    { key: 'clientSecret', label: 'Client secret', input: 'password', required: true },
-  ],
-  XERO: [
-    { key: 'tenantId', label: 'Tenant ID', input: 'text', required: true },
-    { key: 'clientId', label: 'Client ID', input: 'text', required: true },
-    { key: 'clientSecret', label: 'Client secret', input: 'password', required: true },
-  ],
-};
-
-const OAUTH_NOTE: Record<string, string> = {
-  QUICKBOOKS: 'QuickBooks uses OAuth. Save credentials here; connect via the OAuth consent flow to activate sync.',
-  XERO: 'Xero uses OAuth. Save credentials here; connect via the OAuth consent flow to activate sync.',
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
   payments: 'Payments',
   messaging: 'Messaging',
-  accounting: 'Accounting',
   automation: 'Automation',
-  ota: 'OTAs',
 };
 
-const CATEGORY_ORDER = ['payments', 'messaging', 'automation', 'accounting'];
+const CATEGORY_ORDER = ['payments', 'messaging', 'automation'];
 
 export function IntegrationsGrid({ integrations }: { integrations: Integration[] }) {
   const router = useRouter();
@@ -255,13 +240,11 @@ export function IntegrationsGrid({ integrations }: { integrations: Integration[]
                 Configure {configuring.name}
               </DialogTitle>
             </DialogHeader>
-            {OAUTH_NOTE[configuring.type] && (
-              <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">{OAUTH_NOTE[configuring.type]}</p>
-            )}
+
             <form onSubmit={saveConfig} className="grid gap-3">
               {def.map((f) => (
                 <div key={f.key} className="space-y-1.5">
-                  <Label htmlFor={`cfg-${f.key}`}>{f.label}{f.required ? ' *' : ''}</Label>
+                  <Label htmlFor={`cfg-${f.key}`} required={f.required}>{f.label}</Label>
                   {f.input === 'select' ? (
                     <select
                       id={`cfg-${f.key}`}

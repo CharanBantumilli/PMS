@@ -7,7 +7,7 @@ import { PATCH as patchExpense, DELETE as deleteExpense } from '@/app/api/expens
 
 function mockSession(role: string = 'OWNER', orgId: string = 'org-1', userId: string = 'user-1') {
   vi.mocked(getServerSession).mockResolvedValue({
-    user: { id: userId, email: 't@t.com', organizationId: orgId, organizationSlug: 'test', role, isSuperAdmin: false },
+    user: { id: userId, email: 't@t.com', organizationId: orgId, organizationSlug: 'test', role },
     expires: '2099-01-01',
   } as any);
   // apiContext org lookup — currency included since expenses inherit it
@@ -106,9 +106,12 @@ describe('GET /api/expenses', () => {
     for (const role of ['OWNER', 'ACCOUNTANT', 'HOUSEKEEPER']) {
       mockSession(role);
       vi.mocked(prisma.expense.findMany).mockResolvedValueOnce([{ id: 'e1', currency: 'INR' }] as any);
-      const res = await listExpenses();
+      vi.mocked(prisma.expense.count).mockResolvedValueOnce(1);
+      const req = new NextRequest('http://localhost:3000/api/expenses');
+      const res = await listExpenses(req);
       expect(res.status).toBe(200);
-      expect((await res.json())[0].currency).toBe('INR');
+      const body = await res.json();
+      expect(body.data[0].currency).toBe('INR');
     }
   });
 });

@@ -8,6 +8,8 @@ const schema = z.object({
   name: z.string().min(2).optional(),
   legalName: z.string().nullable().optional(),
   taxId: z.string().nullable().optional(),
+  gstin: z.string().nullable().optional(),
+  sacCode: z.string().nullable().optional(),
   email: z.string().email().optional(),
   phone: z.string().nullable().optional(),
   website: z.string().nullable().optional(),

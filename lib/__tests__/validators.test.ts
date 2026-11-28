@@ -21,7 +21,8 @@ describe('registerSchema', () => {
       organizationSlug: 'test-hotel',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
     });
     expect(result.success).toBe(true);
   });
@@ -32,7 +33,8 @@ describe('registerSchema', () => {
       organizationSlug: 'test',
       name: 'Alex',
       email: 'not-an-email',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
     });
     expect(result.success).toBe(false);
   });
@@ -44,6 +46,7 @@ describe('registerSchema', () => {
       name: 'Alex',
       email: 'alex@test.com',
       password: 'short',
+      confirmPassword: 'short',
     });
     expect(result.success).toBe(false);
   });
@@ -54,21 +57,23 @@ describe('registerSchema', () => {
       organizationSlug: 'Test With Spaces!',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
     });
     expect(result.success).toBe(false);
   });
 
-  it('accepts without optional country and currency', () => {
+  it('accepts without optional country — currency defaults to USD', () => {
     const result = registerSchema.parse({
       organizationName: 'Test',
       organizationSlug: 'test',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
     });
     expect(result.country).toBeUndefined();
-    expect(result.currency).toBeUndefined();
+    expect(result.currency).toBe('USD');
   });
 
   it('uppercases currency when provided', () => {
@@ -77,20 +82,37 @@ describe('registerSchema', () => {
       organizationSlug: 'test',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
       currency: 'inr',
     });
     expect(result.currency).toBe('INR');
   });
 
-  it('rejects non-INR currencies (INR-only launch)', () => {
+  it('accepts multiple currencies (USD, EUR, GBP, INR, etc.)', () => {
+    for (const cur of ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD', 'SGD', 'AED', 'JPY', 'CHF']) {
+      const result = registerSchema.safeParse({
+        organizationName: 'Test',
+        organizationSlug: 'test',
+        name: 'Alex',
+        email: 'alex@test.com',
+        password: 'Password@123',
+        confirmPassword: 'Password@123',
+        currency: cur,
+      });
+      expect(result.success).toBe(true);
+    }
+  });
+
+  it('rejects unsupported currencies', () => {
     const result = registerSchema.safeParse({
       organizationName: 'Test',
       organizationSlug: 'test',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
-      currency: 'USD',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
+      currency: 'XYZ',
     });
     expect(result.success).toBe(false);
   });
@@ -101,7 +123,8 @@ describe('registerSchema', () => {
       organizationSlug: 'test',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
       country: 'ZZ',
     });
     expect(result.success).toBe(false);
@@ -113,7 +136,8 @@ describe('registerSchema', () => {
       organizationSlug: 'test',
       name: 'Alex',
       email: 'alex@test.com',
-      password: 'password123',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
       country: 'in',
     });
     expect(result.country).toBe('IN');
@@ -177,7 +201,7 @@ describe('unitSchema', () => {
 });
 
 describe('unitTypeSchema', () => {
-  const valid = { name: 'Standard Queen', basePrice: 129 };
+  const valid = { name: 'Standard Queen' };
 
   it('accepts a valid unit type', () => {
     expect(unitTypeSchema.safeParse(valid).success).toBe(true);
@@ -190,10 +214,6 @@ describe('unitTypeSchema', () => {
     expect(result.bedCount).toBe(1);
     expect(result.bathroomCount).toBe(1);
     expect(result.bedType).toBe('QUEEN');
-  });
-
-  it('rejects negative price', () => {
-    expect(unitTypeSchema.safeParse({ name: 'Test', basePrice: -10 }).success).toBe(false);
   });
 });
 

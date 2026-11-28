@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiContext, hasRole, jsonError, jsonOk, logActivity } from '@/lib/api';
 import { expenseSchema } from '@/lib/validators';
+import { parsePagination, paginatedOk } from '@/lib/pagination';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const ctx = await apiContext();
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
-  const expenses = await prisma.expense.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { expenseDate: 'desc' }, take: 200 });
-  return jsonOk(expenses);
+  const pagination = parsePagination(req);
+  const where = { organizationId: ctx.organizationId };
+  const [expenses, total] = await Promise.all([
+    prisma.expense.findMany({ where, orderBy: { expenseDate: 'desc' }, skip: pagination.skip, take: pagination.take }),
+    prisma.expense.count({ where }),
+  ]);
+  return jsonOk(paginatedOk(expenses, total, pagination));
 }
 
 export async function POST(req: NextRequest) {

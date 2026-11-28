@@ -3,7 +3,7 @@
 import {
   Bell, CalendarPlus, CalendarX, LogIn, LogOut, Banknote, CreditCard,
   AlertTriangle, FileText, Clock, Sparkles, Wrench, UserPlus, Mail,
-  Globe, Link2, BellRing, TrendingDown, Settings, type LucideIcon,
+  TrendingDown, Settings, type LucideIcon,
 } from 'lucide-react';
 
 type IconConfig = { Icon: LucideIcon; className: string };
@@ -23,10 +23,7 @@ const NOTIFICATION_ICONS: Record<string, IconConfig> = {
   MAINTENANCE_URGENT: { Icon: Wrench, className: 'bg-red-100 text-red-700' },
   GUEST_NEW: { Icon: UserPlus, className: 'bg-blue-100 text-blue-700' },
   STAFF_INVITED: { Icon: Mail, className: 'bg-blue-100 text-blue-700' },
-  CHANNEL_ERROR: { Icon: Globe, className: 'bg-red-100 text-red-700' },
-  WEBHOOK_FAILED: { Icon: Link2, className: 'bg-red-100 text-red-700' },
   PAYMENT_METHOD_FAILED: { Icon: CreditCard, className: 'bg-red-100 text-red-700' },
-  SUBSCRIPTION_EXPIRING: { Icon: BellRing, className: 'bg-amber-100 text-amber-700' },
   LOW_OCCUPANCY: { Icon: TrendingDown, className: 'bg-amber-100 text-amber-700' },
   SYSTEM: { Icon: Settings, className: 'bg-slate-100 text-slate-700' },
 };

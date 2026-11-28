@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react';
 import { UnitDialog } from './unit-dialog';
 
 type Property = { id: string; name: string };
-type UnitType = { id: string; name: string; basePrice: number };
+type UnitType = { id: string; name: string };
 
 export function NewUnitButton({ properties, unitTypes, defaultPropertyId }: { properties: Property[]; unitTypes: UnitType[]; defaultPropertyId?: string }) {
   const [open, setOpen] = useState(false);
@@ -21,7 +21,7 @@ export function NewUnitButton({ properties, unitTypes, defaultPropertyId }: { pr
           properties={properties}
           unitTypes={unitTypes}
           defaultPropertyId={defaultPropertyId}
-          onClose={() => { setOpen(false); router.push('/dashboard/units'); }}
+          onClose={() => { setOpen(false); router.push('/dashboard/properties/units'); }}
         />
       )}
     </>

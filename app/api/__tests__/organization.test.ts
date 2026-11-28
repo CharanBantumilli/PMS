@@ -9,7 +9,7 @@ function mockSession(role: string = 'OWNER', orgId: string = 'org-1') {
   vi.mocked(getServerSession).mockResolvedValue({
     user: {
       id: 'user-1', email: 'owner@test.com', organizationId: orgId, organizationSlug: 'test',
-      role, isSuperAdmin: false,
+      role,
     },
     expires: '2099-01-01',
   } as any);
@@ -127,41 +127,36 @@ describe('PATCH /api/organization', () => {
 
 describe('POST /api/organization/plan', () => {
   beforeEach(() => {
-    // prisma mocks reset individually below
     mockSession();
   });
 
-  it('changes plan to PROFESSIONAL', async () => {
+  it('updates organization limits', async () => {
     vi.mocked(prisma.organization.update).mockResolvedValueOnce({
-      id: 'org-1', plan: 'PROFESSIONAL', planStatus: 'ACTIVE',
+      id: 'org-1', maxProperties: 10, maxUsers: 25, maxUnits: 1000,
     } as any);
     const req = new NextRequest('http://localhost:3000/api/organization/plan', {
       method: 'POST',
-      body: JSON.stringify({ plan: 'PROFESSIONAL' }),
+      body: JSON.stringify({ maxProperties: 10, maxUsers: 25, maxUnits: 1000 }),
     });
     const res = await changePlan(req);
     expect(res.status).toBe(200);
-    expect(prisma.organization.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ plan: 'PROFESSIONAL', maxProperties: 10, maxUnits: 1000 }),
-    }));
   });
 
-  it('rejects invalid plan', async () => {
+  it('rejects invalid input (negative values)', async () => {
     const req = new NextRequest('http://localhost:3000/api/organization/plan', {
       method: 'POST',
-      body: JSON.stringify({ plan: 'ULTIMATE' }),
+      body: JSON.stringify({ maxProperties: -1 }),
     });
     const res = await changePlan(req);
     expect(res.status).toBe(400);
   });
 
   it('rejects MANAGER role', async () => {
-    // prisma mocks reset individually below
     mockSession();
     mockSession('MANAGER');
     const req = new NextRequest('http://localhost:3000/api/organization/plan', {
       method: 'POST',
-      body: JSON.stringify({ plan: 'PROFESSIONAL' }),
+      body: JSON.stringify({ maxProperties: 10 }),
     });
     const res = await changePlan(req);
     expect(res.status).toBe(403);

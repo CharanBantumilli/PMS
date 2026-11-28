@@ -143,7 +143,7 @@ export function NotificationBell() {
                   <CheckCheck className="h-3.5 w-3.5" />
                 </button>
               )}
-              <Link href="/dashboard/notifications" onClick={() => setOpen(false)} className="rounded p-1 text-xs text-blue-600 hover:bg-blue-50">
+              <Link href="/dashboard/admin/notifications" onClick={() => setOpen(false)} className="rounded p-1 text-xs text-blue-600 hover:bg-blue-50">
                 View all
               </Link>
             </div>
@@ -192,7 +192,7 @@ export function NotificationBell() {
 
           {notifications.length > 0 && (
             <div className="border-t bg-slate-50 px-4 py-2 text-center">
-              <Link href="/dashboard/notifications" onClick={() => setOpen(false)} className="text-xs font-medium text-blue-600 hover:underline">
+              <Link href="/dashboard/admin/notifications" onClick={() => setOpen(false)} className="text-xs font-medium text-blue-600 hover:underline">
                 See all notifications
               </Link>
             </div>

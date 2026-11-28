@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
       };
 
       // Send initial heartbeat
-      send('connected', { orgId, timestamp: Date.now() });
+      send('connected', { timestamp: Date.now() });
 
       // Heartbeat every 15s to keep connection alive
       const heartbeat = setInterval(() => send('ping', { ts: Date.now() }), 15000);

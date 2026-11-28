@@ -30,8 +30,7 @@ const TYPE_LABEL: Record<string, string> = {
   HOUSEKEEPING_ASSIGNED: 'Housekeeping assigned', HOUSEKEEPING_COMPLETED: 'Housekeeping completed',
   MAINTENANCE_NEW: 'Maintenance ticket', MAINTENANCE_URGENT: 'Urgent maintenance',
   GUEST_NEW: 'New guest', STAFF_INVITED: 'Staff invited',
-  CHANNEL_ERROR: 'Channel error', WEBHOOK_FAILED: 'Webhook failed',
-  PAYMENT_METHOD_FAILED: 'Payment method failed', SUBSCRIPTION_EXPIRING: 'Subscription expiring',
+  PAYMENT_METHOD_FAILED: 'Payment method failed',
   LOW_OCCUPANCY: 'Low occupancy', SYSTEM: 'System',
 };
 

@@ -4,7 +4,7 @@ import { apiContext, hasRole, jsonError, jsonOk, logActivity } from '@/lib/api';
 import { z } from 'zod';
 
 const patchSchema = z.object({
-  status: z.enum(['PENDING','IN_PROGRESS','COMPLETED','INSPECTED','FAILED']).optional(),
+  status: z.enum(['PENDING','IN_PROGRESS','COMPLETED','FAILED']).optional(),
   assigneeId: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   priority: z.number().int().min(1).max(10).optional(),
@@ -20,19 +20,44 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const existing = await prisma.housekeepingTask.findFirst({ where: { id: params.id, organizationId: ctx.organizationId } });
   if (!existing) return jsonError('Not found', 404);
 
+  if (parsed.data.assigneeId) {
+    const member = await prisma.user.findFirst({
+      where: { id: parsed.data.assigneeId, organizationId: ctx.organizationId },
+      select: { id: true },
+    });
+    if (!member) return jsonError('Assignee is not a member of this organization', 400);
+  }
+
   const update: any = { ...parsed.data };
-  if (parsed.data.status === 'IN_PROGRESS' && !existing.startedAt) update.startedAt = new Date();
-  if ((parsed.data.status === 'COMPLETED' || parsed.data.status === 'INSPECTED') && !existing.completedAt) update.completedAt = new Date();
-  if (parsed.data.status === 'COMPLETED' && existing.startedAt) {
-    update.duration = Math.round((Date.now() - existing.startedAt.getTime()) / 60000);
+  const nextStatus = parsed.data.status;
+  const isTerminal = (s?: string | null) => s === 'COMPLETED' || s === 'FAILED';
+
+  if (nextStatus === 'IN_PROGRESS' && !existing.startedAt) update.startedAt = new Date();
+  if (nextStatus && isTerminal(nextStatus)) {
+    if (!existing.completedAt) update.completedAt = new Date();
+    if (existing.startedAt) {
+      update.duration = Math.round((Date.now() - existing.startedAt.getTime()) / 60000);
+    }
+  } else if (nextStatus && isTerminal(existing.status) && !isTerminal(nextStatus)) {
+    // Reopened — drop the old completion/failure stamp so the task can be re-run
+    update.completedAt = null;
+    update.duration = null;
+    if (nextStatus === 'PENDING') update.startedAt = null;
   }
 
   const t = await prisma.housekeepingTask.update({ where: { id: params.id }, data: update });
-  if (parsed.data.status === 'COMPLETED') {
-    const activeStay = await prisma.booking.findFirst({
-      where: { organizationId: ctx.organizationId, unitId: t.unitId, status: 'CHECKED_IN' },
-    });
-    if (!activeStay) {
+  if (nextStatus === 'COMPLETED') {
+    const [unit, activeStay] = await Promise.all([
+      prisma.unit.findUnique({ where: { id: t.unitId }, select: { status: true } }),
+      prisma.booking.findFirst({
+        where: { organizationId: ctx.organizationId, unitId: t.unitId, status: 'CHECKED_IN' },
+        select: { id: true },
+      }),
+    ]);
+    const current = unit?.status as string | undefined;
+    // Never pull a room out of maintenance; only rooms that are dirty / awaiting inspection become clean
+    const canMarkClean = !activeStay && current && !['OUT_OF_ORDER', 'OUT_OF_SERVICE', 'VACANT_CLEAN'].includes(current);
+    if (canMarkClean) {
       await prisma.unit.update({ where: { id: t.unitId }, data: { status: 'VACANT_CLEAN' } }).catch(() => {});
     }
   }

@@ -2,17 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiContext, hasRole, jsonError, jsonOk, logActivity } from '@/lib/api';
 import { maintenanceSchema } from '@/lib/validators';
+import { parsePagination, paginatedOk } from '@/lib/pagination';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const ctx = await apiContext();
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
-  const tickets = await prisma.maintenanceTicket.findMany({
-    where: { organizationId: ctx.organizationId },
-    include: { unit: { include: { property: true } }, assignee: true },
-    orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
-    take: 200,
-  });
-  return jsonOk(tickets);
+  const pagination = parsePagination(req);
+  const where = { organizationId: ctx.organizationId };
+  const [tickets, total] = await Promise.all([
+    prisma.maintenanceTicket.findMany({
+      where,
+      include: { unit: { include: { property: true } }, assignee: true, booking: { include: { guest: true } } },
+      orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
+      skip: pagination.skip,
+      take: pagination.take,
+    }),
+    prisma.maintenanceTicket.count({ where }),
+  ]);
+  return jsonOk(paginatedOk(tickets, total, pagination));
 }
 
 export async function POST(req: NextRequest) {
@@ -40,7 +47,7 @@ export async function POST(req: NextRequest) {
   // Notify managers about the new ticket (urgent = high priority)
   try {
     const { notifyByRole } = await import('@/lib/notifications');
-    const property = await prisma.property.findUnique({ where: { id: unit.propertyId } });
+    const property = await prisma.property.findUnique({ where: { id: unit.propertyId, organizationId: ctx.organizationId } });
     await notifyByRole({
       organizationId: ctx.organizationId,
       roles: ['OWNER', 'ADMIN', 'MANAGER'],
@@ -50,9 +57,9 @@ export async function POST(req: NextRequest) {
       priority: parsed.data.priority === 'URGENT' ? 'URGENT' : parsed.data.priority === 'HIGH' ? 'HIGH' : 'NORMAL',
       entity: 'MaintenanceTicket',
       entityId: t.id,
-      actionUrl: `/dashboard/maintenance`,
+      actionUrl: `/dashboard/operations/maintenance`,
     });
-  } catch {}
+  } catch (e) { console.error('Failed to send maintenance notification:', e); }
 
   return jsonOk(t, 201);
 }

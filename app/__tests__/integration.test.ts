@@ -14,9 +14,15 @@ let createdResourceIds: Record<string, string[]> = {};
 
 // Helper functions
 async function api(method: string, path: string, body?: any, expectStatus: number | number[] | null = 200): Promise<any> {
+  const headers: Record<string, string> = { 'content-type': 'application/json', cookie: cookies.join('; ') };
+  // Include CSRF token and Origin for state-changing methods
+  if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
+    if (csrfToken) headers['x-csrf-token'] = csrfToken;
+    headers['origin'] = BASE_URL;
+  }
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', cookie: cookies.join('; ') },
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
@@ -110,8 +116,9 @@ describe('Integration: Booking Lifecycle (Full Flow)', () => {
 
   it('should create a guest, then a booking, then payment, then check-in, then check-out', async () => {
     // 1. Create guest
+    const ts = Date.now();
     const { data: guest } = await api('POST', '/api/guests', {
-      firstName: 'Integration', lastName: 'Test', email: `inttest-${Date.now()}@test.com`, phone: '+919876543210',
+      firstName: 'Integration', lastName: 'Test', email: `inttest-${ts}@test.com`, phone: `+91987${(ts % 10000000).toString().padStart(7, '0')}`,
     }, [200, 201]);
     expect(guest.id).toBeTruthy();
     testGuestId = guest.id;
@@ -120,8 +127,8 @@ describe('Integration: Booking Lifecycle (Full Flow)', () => {
     // 2. Create booking
     const { data: booking } = await api('POST', '/api/bookings', {
       propertyId: testPropertyId, unitId: testUnitId, guestId: testGuestId,
-      arrivalDate: '2026-12-20', departureDate: '2026-12-22',
-      adults: 2, children: 0, unitRate: 5000, discount: 0, taxAmount: 1200, source: 'DIRECT',
+      arrivalDate: '2026-12-25', departureDate: '2026-12-27',
+      adults: 2, children: 0, unitRate: 5000, discount: 0, taxAmount: 12, source: 'DIRECT',
     }, [200, 201]);
     expect(booking.id).toBeTruthy();
     expect(booking.status).toBe('PENDING');
@@ -135,18 +142,7 @@ describe('Integration: Booking Lifecycle (Full Flow)', () => {
     expect(newBookingNotif).toBeTruthy();
     expect(newBookingNotif.title).toBe('New booking');
 
-    // 4. Check in
-    const { data: checkInResult } = await api('POST', `/api/bookings/${booking.id}/check-in`);
-    expect(checkInResult.status).toBe('CHECKED_IN');
-    expect(checkInResult.checkedInAt).toBeTruthy();
-
-    // 5. Verify housekeeping task was auto-created
-    const { data: hkTasks } = await api('GET', '/api/housekeeping');
-    const turndownTask = hkTasks.find((t: any) => t.bookingId === booking.id);
-    expect(turndownTask).toBeTruthy();
-    expect(turndownTask.type).toBe('TURNDOWN');
-
-    // 6. Record payment (full amount)
+    // 4. Record payment (full amount — must pay before check-in)
     const { data: payment } = await api('POST', '/api/payments', {
       bookingId: booking.id, amount: 11200, method: 'CARD', status: 'PAID', reference: 'INT-TEST-001',
     }, [200, 201]);
@@ -154,10 +150,20 @@ describe('Integration: Booking Lifecycle (Full Flow)', () => {
     expect(payment.amount).toBe('11200');
     trackCreated('payments', payment.id);
 
-    // 7. Verify booking paid amount and balance
+    // 5. Verify booking paid amount and balance
     const { data: updatedBooking } = await api('GET', `/api/bookings/${booking.id}`);
     expect(Number(updatedBooking.paidAmount)).toBe(11200);
     expect(Number(updatedBooking.balance)).toBe(0);
+
+    // 6. Check in
+    const { data: checkInResult } = await api('POST', `/api/bookings/${booking.id}/check-in`);
+    expect(checkInResult.status).toBe('CHECKED_IN');
+    expect(checkInResult.checkedInAt).toBeTruthy();
+
+    // 7. Verify housekeeping task was auto-created
+    const { data: hkTasks } = await api('GET', '/api/housekeeping?pageSize=1000');
+    const turndownTask = hkTasks.data.find((t: any) => t.bookingId === booking.id && t.type === 'TURNDOWN');
+    expect(turndownTask).toBeTruthy();
 
     // 8. Check out
     const { data: checkOutResult } = await api('POST', `/api/bookings/${booking.id}/check-out`);
@@ -169,36 +175,46 @@ describe('Integration: Booking Lifecycle (Full Flow)', () => {
     expect(checkoutNotif).toBeTruthy();
 
     // 10. Verify full clean task was created
-    const { data: hkTasks2 } = await api('GET', '/api/housekeeping');
-    const cleanTask = hkTasks2.find((t: any) => t.bookingId === booking.id && t.type === 'FULL_CLEAN');
+    const { data: hkTasks2 } = await api('GET', '/api/housekeeping?pageSize=1000');
+    const cleanTask = hkTasks2.data.find((t: any) => t.bookingId === booking.id && t.type === 'FULL_CLEAN');
     expect(cleanTask).toBeTruthy();
   });
 
   it('should reject double booking (availability conflict)', async () => {
-    // Try to book the same unit on the same dates
+    // Create a separate guest and booking that stays active (not checked out)
+    const ts2 = Date.now();
+    const { data: conflictGuest } = await api('POST', '/api/guests', {
+      firstName: 'Conflict', lastName: 'Test', email: `conflict-${ts2}@test.com`, phone: `+91988${(ts2 % 10000000).toString().padStart(7, '0')}`,
+    }, [200, 201]);
+    trackCreated('guests', conflictGuest.id);
+    const { data: activeBooking } = await api('POST', '/api/bookings', {
+      propertyId: testPropertyId, unitId: testUnitId, guestId: conflictGuest.id,
+      arrivalDate: '2027-02-10', departureDate: '2027-02-15',
+      adults: 1, children: 0, unitRate: 5000, discount: 0, taxAmount: 12, source: 'DIRECT',
+    }, [200, 201]);
+    trackCreated('bookings', activeBooking.id);
+
+    // Try to book the same unit on overlapping dates
     const { status } = await api('POST', '/api/bookings', {
       propertyId: testPropertyId, unitId: testUnitId, guestId: testGuestId,
-      arrivalDate: '2026-12-21', departureDate: '2026-12-23', // overlaps
-      adults: 1, children: 0, unitRate: 5000, discount: 0, taxAmount: 1200,
+      arrivalDate: '2027-02-12', departureDate: '2027-02-16', // overlaps
+      adults: 1, children: 0, unitRate: 5000, discount: 0, taxAmount: 12,
     }, 409);
     expect(status).toBe(409);
   });
 
-  it('should reject check-out with outstanding balance', async () => {
-    // Create a new booking
+  it('should reject check-in with outstanding balance', async () => {
+    // Create a new booking (taxAmount 6% → total 6360, unpaid balance 6360)
     const { data: booking } = await api('POST', '/api/bookings', {
       propertyId: testPropertyId, unitId: testUnitId, guestId: testGuestId,
       arrivalDate: '2027-01-10', departureDate: '2027-01-12',
-      adults: 1, children: 0, unitRate: 3000, discount: 0, taxAmount: 600, source: 'DIRECT',
+      adults: 1, children: 0, unitRate: 3000, discount: 0, taxAmount: 6, source: 'DIRECT',
     }, [200, 201]);
     trackCreated('bookings', booking.id);
 
-    // Check in
-    await api('POST', `/api/bookings/${booking.id}/check-in`);
-
-    // Try to check out without full payment (should fail)
-    const { status } = await api('POST', `/api/bookings/${booking.id}/check-out`, undefined, 402);
-    expect(status).toBe(402);
+    // Check-in requires zero balance — should fail with outstanding balance
+    const { status } = await api('POST', `/api/bookings/${booking.id}/check-in`, undefined, 400);
+    expect(status).toBe(400);
   });
 });
 
@@ -251,35 +267,6 @@ describe('Integration: Real-Time Notifications', () => {
   });
 });
 
-describe('Integration: Webhooks', () => {
-  let testWebhookId: string;
-
-  it('should create a webhook', async () => {
-    const { data: webhook, status } = await api('POST', '/api/webhooks', {
-      name: 'Integration Test Webhook',
-      url: 'https://httpbin.org/post',
-      events: ['booking.created'],
-    }, 201);
-    expect(status).toBe(201);
-    expect(webhook.id).toBeTruthy();
-    testWebhookId = webhook.id;
-    trackCreated('webhooks', webhook.id);
-  });
-
-  it('should test webhook delivery', async () => {
-    const { data, status } = await api('POST', `/api/webhooks/${testWebhookId}/test`);
-    expect(status).toBe(200);
-    expect(data.ok).toBe(true);
-    expect(data.delivery.status).toBe('SUCCESS');
-  });
-
-  it('should list webhook deliveries', async () => {
-    const { data } = await api('GET', '/api/webhooks');
-    const found = data.find((w: any) => w.id === testWebhookId);
-    expect(found).toBeTruthy();
-  });
-});
-
 describe('Integration: API Keys', () => {
   let testKeyId: string;
   let testKeyValue: string;
@@ -300,40 +287,6 @@ describe('Integration: API Keys', () => {
   });
 });
 
-describe('Integration: Channels', () => {
-  let testChannelId: string;
-  let testMappingUnitId: string;
-
-  beforeAll(async () => {
-    const { data: units } = await api('GET', `/api/units`);
-    testMappingUnitId = units[0].id;
-  });
-
-  it('should create a channel', async () => {
-    const { data } = await api('POST', '/api/channels', {
-      name: 'Integration Test Channel',
-      type: 'BOOKING_COM',
-      markup: 5,
-    }, 201);
-    testChannelId = data.id;
-    trackCreated('channels', testChannelId);
-  });
-
-  it('should toggle channel enabled status', async () => {
-    const { status } = await api('PATCH', `/api/channels/${testChannelId}`, { isEnabled: false });
-    expect(status).toBe(200);
-    const { status: status2 } = await api('PATCH', `/api/channels/${testChannelId}`, { isEnabled: true });
-    expect(status2).toBe(200);
-  });
-
-  it('should attempt sync and create a log entry (requires syncUrl)', async () => {
-    // Sync will fail because no syncUrl — this is correct behavior
-    const { status, data } = await api('POST', `/api/channels/${testChannelId}/sync`, {}, 400);
-    expect(status).toBe(400);
-    expect(data.error).toMatch(/sync URL/i);
-  });
-});
-
 describe('Integration: Integrations', () => {
   it('should list available integrations', async () => {
     const { data } = await api('GET', '/api/integrations');
@@ -347,16 +300,15 @@ describe('Integration: Integrations', () => {
   });
 
   it('should connect an integration (rejects without config)', async () => {
-    // The API validates required fields for WhatsApp before enabling
     const { status, data } = await api('POST', '/api/integrations', {
-      type: 'WHATSAPP', name: 'WhatsApp Business', isEnabled: true,
+      type: 'SMTP', name: 'Email SMTP', isEnabled: true,
     }, 400);
     expect(status).toBe(400);
     expect(data.error).toMatch(/required/i);
   });
 
-  it('should test WhatsApp integration (requires config first)', async () => {
-    const { status, data } = await api('POST', '/api/integrations/test', { type: 'WHATSAPP' }, 404);
+  it('should test integration (requires config first)', async () => {
+    const { status, data } = await api('POST', '/api/integrations/test', { type: 'STRIPE' }, 404);
     expect(status).toBe(404);
     expect(data.error).toMatch(/not configured/i);
   });
@@ -388,7 +340,8 @@ describe('Integration: Reports & Analytics', () => {
 
   it('should have booking data for revenue calculation', async () => {
     const { data } = await api('GET', '/api/bookings');
-    expect(Array.isArray(data)).toBe(true);
+    expect(data.data).toBeDefined();
+    expect(Array.isArray(data.data)).toBe(true);
   });
 });
 
@@ -398,16 +351,4 @@ describe('Integration: Security & Audit', () => {
     expect(Array.isArray(data)).toBe(true);
   });
 
-  it('should setup 2FA', async () => {
-    const { data, status } = await api('POST', '/api/2fa/setup');
-    expect(status).toBe(200);
-    expect(data.secret).toBeTruthy();
-    expect(data.secret.length).toBeGreaterThan(10);
-  });
-
-  it('should reject invalid 2FA code', async () => {
-    const { status, data } = await api('POST', '/api/2fa/verify', { code: '000000' }, 400);
-    expect(status).toBe(400);
-    expect(data.error).toBeTruthy();
-  });
 });

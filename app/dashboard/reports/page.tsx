@@ -1,10 +1,12 @@
+import Link from 'next/link';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, sourceLabel } from '@/lib/utils';
 import { StatsCard } from '@/components/dashboard/stats-card';
 import { DollarSign, TrendingUp, Users, BedDouble, Calendar, BarChart3 } from 'lucide-react';
 import { startOfMonth, endOfMonth, subMonths, subDays, format } from 'date-fns';
+import { ReportsLineChart } from '@/components/reports/reports-line-chart';
 
 export default async function ReportsPage() {
   const session = await auth();
@@ -33,19 +35,32 @@ export default async function ReportsPage() {
   const adr = Number(adrStats._avg.unitRate || 0);
   const revpar = totalUnits > 0 ? (Number(revenueThis._sum.amount || 0) / totalUnits) : 0;
 
-  // Last 14 days revenue chart
-  type DayRow = { day: Date; total: number | string };
-  const last14Days: DayRow[] = await prisma.$queryRawUnsafe(
-    `SELECT DATE("paidAt") as day, SUM(amount) as total FROM "Payment" WHERE "organizationId" = $1 AND status = 'PAID' AND "paidAt" >= $2 GROUP BY DATE("paidAt") ORDER BY day ASC`,
-    orgId, subDays(now, 14)
-  ) as DayRow[];
-  const days: { day: string; total: number }[] = [];
-  for (let i = 13; i >= 0; i--) {
-    const d = format(subDays(now, i), 'MMM d');
-    const found = last14Days.find((x) => format(new Date(x.day), 'MMM d') === d);
-    days.push({ day: d, total: Number(found?.total || 0) });
+  // Last 30 days chart data (revenue + bookings)
+  type RevenueRow = { day: Date; total: number | string };
+  type BookingRow = { day: Date; count: bigint };
+
+  const [revenueRows, bookingRows] = await Promise.all([
+    prisma.$queryRawUnsafe<RevenueRow[]>(
+      `SELECT DATE("paidAt") as day, SUM(amount) as total FROM "Payment" WHERE "organizationId" = $1 AND status = 'PAID' AND "paidAt" >= $2 GROUP BY DATE("paidAt") ORDER BY day ASC`,
+      orgId, subDays(now, 30)
+    ),
+    prisma.$queryRawUnsafe<BookingRow[]>(
+      `SELECT DATE("createdAt") as day, COUNT(*) as count FROM "Booking" WHERE "organizationId" = $1 AND "createdAt" >= $2 GROUP BY DATE("createdAt") ORDER BY day ASC`,
+      orgId, subDays(now, 30)
+    ),
+  ]);
+
+  const chartData: { date: string; revenue: number; bookings: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = format(subDays(now, i), 'yyyy-MM-dd');
+    const rev = revenueRows.find((x) => format(new Date(x.day), 'yyyy-MM-dd') === d);
+    const book = bookingRows.find((x) => format(new Date(x.day), 'yyyy-MM-dd') === d);
+    chartData.push({
+      date: d,
+      revenue: Number(rev?.total || 0),
+      bookings: Number(book?.count || 0),
+    });
   }
-  const maxRev = Math.max(...days.map((d) => d.total), 1);
 
   return (
     <div className="space-y-6">
@@ -55,28 +70,23 @@ export default async function ReportsPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatsCard label="Revenue (MTD)" value={formatCurrency(Number(revenueThis._sum.amount || 0), currency)} icon={DollarSign} />
-        <StatsCard label="Bookings (MTD)" value={bookingsThisMonth} icon={Calendar} sub={`vs ${bookingsLastMonth} last month`} />
-        <StatsCard label="Occupancy" value={`${occRate}%`} icon={BedDouble} sub={`${occupancy}/${totalUnits} units`} />
-        <StatsCard label="ADR" value={formatCurrency(adr, currency)} icon={TrendingUp} sub="Avg daily rate" />
-        <StatsCard label="RevPAR" value={formatCurrency(revpar, currency)} icon={BarChart3} sub="Revenue per available unit" />
-        <StatsCard label="Last month rev" value={formatCurrency(Number(revenueLast._sum.amount || 0), currency)} icon={DollarSign} />
+        <Link href="/dashboard/finance/payments"><StatsCard label="Revenue (MTD)" value={formatCurrency(Number(revenueThis._sum.amount || 0), currency)} icon={DollarSign} /></Link>
+        <Link href="/dashboard/reservations/bookings"><StatsCard label="Bookings (MTD)" value={bookingsThisMonth} icon={Calendar} sub={`vs ${bookingsLastMonth} last month`} /></Link>
+        <Link href="/dashboard/properties/units"><StatsCard label="Occupancy" value={`${occRate}%`} icon={BedDouble} sub={`${occupancy}/${totalUnits} units`} /></Link>
+        <Link href="/dashboard/reservations/bookings"><StatsCard label="ADR" value={formatCurrency(adr, currency)} icon={TrendingUp} sub="Avg daily rate" /></Link>
+        <Link href="/dashboard/reservations/bookings"><StatsCard label="RevPAR" value={formatCurrency(revpar, currency)} icon={BarChart3} sub="Revenue per available unit" /></Link>
+        <Link href="/dashboard/finance/payments"><StatsCard label="Last month rev" value={formatCurrency(Number(revenueLast._sum.amount || 0), currency)} icon={DollarSign} /></Link>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Last 14 days revenue</CardTitle></CardHeader>
-          <CardContent>
-            <div className="flex h-40 items-end gap-1">
-              {days.map((d) => (
-                <div key={d.day} className="flex flex-1 flex-col items-center gap-1" title={`${d.day}: ${formatCurrency(d.total, currency)}`}>
-                  <div className="w-full rounded-t bg-slate-700" style={{ height: `${(d.total / maxRev) * 100}%`, minHeight: 2 }} />
-                  <div className="text-[9px] text-slate-500 -rotate-45 origin-top-left whitespace-nowrap">{d.day}</div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-2">
+          <ReportsLineChart
+            data={chartData}
+            currency={currency}
+            title="30-Day Trends"
+            description="Revenue and bookings over the last 30 days"
+          />
+        </div>
 
         <Card>
           <CardHeader><CardTitle>Bookings by source</CardTitle></CardHeader>
@@ -89,7 +99,7 @@ export default async function ReportsPage() {
                   return (
                     <div key={s.source}>
                       <div className="flex justify-between text-sm">
-                        <span className="font-medium">{s.source.replace('_',' ')}</span>
+                        <span className="font-medium">{sourceLabel(s.source)}</span>
                         <span className="text-slate-600">{s._count._all} · {formatCurrency(Number(s._sum.totalAmount || 0), currency)}</span>
                       </div>
                       <div className="mt-1 h-2 w-full rounded-full bg-slate-100">
@@ -112,7 +122,7 @@ export default async function ReportsPage() {
                 <tbody className="divide-y">
                   {topGuests.map((g) => (
                     <tr key={g.id}>
-                      <td className="py-2 font-medium">{g.firstName} {g.lastName}</td>
+                      <td className="py-2 font-medium"><Link href={`/dashboard/reservations/guests/${g.id}`} className="hover:underline">{g.firstName} {g.lastName}</Link></td>
                       <td className="text-slate-600">{g.email || '—'}</td>
                       <td>{g.totalStays}</td>
                       <td className="text-right font-medium">{formatCurrency(Number(g.totalSpent), currency)}</td>

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
+import { SignOutButton } from '@/components/dashboard/sign-out-button';
 
 export const metadata = { title: 'No access' };
 
@@ -14,12 +15,15 @@ export default function NoAccessPage() {
         <p className="mt-2 text-sm text-slate-600">
           Your role doesn&apos;t have permission to open this section. Ask your workspace owner if you need access.
         </p>
-        <Link
-          href="/dashboard"
-          className="mt-6 inline-flex items-center justify-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          Back to dashboard
-        </Link>
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center justify-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Back to dashboard
+          </Link>
+          <SignOutButton className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" />
+        </div>
       </div>
     </div>
   );

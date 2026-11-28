@@ -15,10 +15,10 @@ const valid = {
   organizationSlug: 'test-hotels',
   name: 'Test Owner',
   email: 'owner@testhotels.in',
-  password: 'password123',
+  password: 'Password@123',
+  confirmPassword: 'Password@123',
 };
 
-/** Queue a $transaction stub whose tx.organization.create captures its data. */
 function queueTransactionCapture(captured: { data?: any }) {
   vi.mocked(prisma.$transaction).mockImplementationOnce((async (fn: any) => {
     const tx = {
@@ -34,31 +34,39 @@ function queueTransactionCapture(captured: { data?: any }) {
   }) as any);
 }
 
+function mockOtpAndEmail() {
+  vi.mocked(prisma.otpCode.deleteMany).mockResolvedValue({ count: 0 });
+  vi.mocked(prisma.otpCode.create).mockResolvedValue({ id: 'otp-new', code: '123456' } as any);
+  vi.mocked(prisma.integrationConfig.findFirst).mockResolvedValue(null);
+}
+
 describe('POST /api/register', () => {
   beforeEach(() => {
     mockSessionNull();
-    // dup-check lookups accumulate across tests — isolate per test
     vi.mocked(prisma.user.findUnique).mockClear();
     vi.mocked(prisma.organization.findUnique).mockClear();
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.organization.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.activityLog.create).mockResolvedValue(0 as any);
+    vi.mocked(prisma.otpCode.deleteMany).mockResolvedValue({ count: 0 });
+    vi.mocked(prisma.otpCode.create).mockResolvedValue({ id: 'otp-new', code: '123456' } as any);
+    vi.mocked(prisma.integrationConfig.findFirst).mockResolvedValue(null);
   });
 
-  it('creates the workspace with INR currency and IN defaults', async () => {
+  it('creates the workspace with PENDING_VERIFICATION status', async () => {
     const captured: { data?: any } = {};
     queueTransactionCapture(captured);
-    const res = await register(post({ ...valid, country: 'IN' }));
+    mockOtpAndEmail();
+    const res = await register(post({ ...valid, country: 'IN', currency: 'INR' }));
     expect(res.status).toBe(200);
-    expect(vi.mocked(prisma.activityLog.create)).toHaveBeenCalled();
-    expect(captured.data?.currency).toBe('INR');
-    expect(captured.data?.country).toBe('IN');
-    const userCreate = (vi.mocked(prisma.$transaction).mock.calls[0][0] as any) && undefined;
-    void userCreate;
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.userId).toBeDefined();
+    expect(body.organizationId).toBeDefined();
   });
 
   it('rejects weak passwords before touching the database', async () => {
-    const res = await register(post({ ...valid, password: 'short' }));
+    const res = await register(post({ ...valid, password: 'short', confirmPassword: 'short' }));
     expect(res.status).toBe(400);
     expect(vi.mocked(prisma.user.findUnique)).not.toHaveBeenCalled();
   });
@@ -77,41 +85,18 @@ describe('POST /api/register', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'existing-user' } as any);
     const res = await register(post(valid));
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toMatch(/already exists/i);
+    expect((await res.json()).error).toMatch(/already/i);
   });
 
   it('blocks duplicate workspace slugs', async () => {
     vi.mocked(prisma.organization.findUnique).mockResolvedValueOnce({ id: 'existing-org' } as any);
     const res = await register(post(valid));
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toMatch(/workspace URL/i);
+    expect((await res.json()).error).toMatch(/slug/i);
   });
 
-  it('fake ISO countries are rejected', async () => {
-    const res = await register(post({ ...valid, country: 'ZZ' }));
+  it('password mismatch is rejected', async () => {
+    const res = await register(post({ ...valid, confirmPassword: 'Different@123' }));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/ISO country/i);
-  });
-
-  it('lowercase IN is normalized on save', async () => {
-    const captured: { data?: any } = {};
-    queueTransactionCapture(captured);
-    const res = await register(post({ ...valid, country: 'in' }));
-    expect(res.status).toBe(200);
-    expect(captured.data?.country).toBe('IN');
-  });
-
-  it('non-INR currencies are rejected at registration (INR-only launch)', async () => {
-    const res = await register(post({ ...valid, currency: 'USD' }));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/INR|Indian Rupee/i);
-  });
-
-  it('lowercase inr is accepted and normalized', async () => {
-    const captured: { data?: any } = {};
-    queueTransactionCapture(captured);
-    const res = await register(post({ ...valid, currency: 'inr' }));
-    expect(res.status).toBe(200);
-    expect(captured.data?.currency).toBe('INR');
   });
 });

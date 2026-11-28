@@ -46,7 +46,7 @@ export function RatePlanDialog({ mode, initial, properties, onClose }: { mode: '
 
   const formInner = (
     <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
-      <div className="col-span-2 space-y-1.5"><Label htmlFor="name">Name</Label><Input id="name" name="name" required defaultValue={initial?.name} placeholder="Flexible Rate" /></div>
+      <div className="col-span-2 space-y-1.5"><Label htmlFor="name" required>Name</Label><Input id="name" name="name" required defaultValue={initial?.name} placeholder="Flexible Rate" /></div>
       <div className="col-span-2 space-y-1.5"><Label htmlFor="propertyId">Property (optional)</Label>
         <SelectHTML id="propertyId" name="propertyId" defaultValue="">
           <option value="">All properties</option>
@@ -54,7 +54,7 @@ export function RatePlanDialog({ mode, initial, properties, onClose }: { mode: '
         </SelectHTML>
       </div>
       <div className="col-span-2 space-y-1.5"><Label htmlFor="description">Description</Label><Textarea id="description" name="description" rows={2} defaultValue={initial?.description || ''} /></div>
-      <div className="space-y-1.5"><Label htmlFor="basePrice">Base price / night</Label><Input id="basePrice" name="basePrice" type="number" step="0.01" required defaultValue={initial?.basePrice} /></div>
+      <div className="space-y-1.5"><Label htmlFor="basePrice" required>Base price / night</Label><Input id="basePrice" name="basePrice" type="number" step="0.01" required defaultValue={initial?.basePrice} /></div>
       <div className="space-y-1.5"><Label htmlFor="mealsIncluded">Meals</Label>
         <SelectHTML id="mealsIncluded" name="mealsIncluded" defaultValue={initial?.mealsIncluded || 'none'}>
           {['none','breakfast','half-board','full-board','all-inclusive'].map((m) => <option key={m} value={m}>{m.replace('-', ' ')}</option>)}

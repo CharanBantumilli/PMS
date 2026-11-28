@@ -11,7 +11,6 @@ vi.mock('next-auth', () => {
       organizationId: 'default-org',
       organizationSlug: 'default',
       role: 'OWNER',
-      isSuperAdmin: false,
     },
     expires: '2099-01-01',
   };
@@ -30,8 +29,8 @@ vi.mock('@next-auth/prisma-adapter', () => ({
 }));
 
 // Mock Prisma client
-vi.mock('./lib/prisma', () => ({
-  prisma: {
+vi.mock('./lib/prisma', () => {
+  const prisma: any = {
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -70,7 +69,7 @@ vi.mock('./lib/prisma', () => ({
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
-      delete: vi.fn(),
+      count: vi.fn(),
     },
     booking: {
       findUnique: vi.fn(),
@@ -85,6 +84,9 @@ vi.mock('./lib/prisma', () => ({
       findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
+      count: vi.fn(),
+      aggregate: vi.fn(),
     },
     invoice: {
       findUnique: vi.fn(),
@@ -100,6 +102,7 @@ vi.mock('./lib/prisma', () => ({
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      count: vi.fn(),
     },
     housekeepingTask: {
       findUnique: vi.fn(),
@@ -115,22 +118,14 @@ vi.mock('./lib/prisma', () => ({
       create: vi.fn(),
       update: vi.fn(),
     },
-    channel: {
+    ratePlan: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
-    },
-    channelSyncLog: {
-      create: vi.fn(),
-    },
-    ratePlan: {
-      findUnique: vi.fn(),
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      create: vi.fn(),
+      count: vi.fn(),
     },
     seasonalRate: {
       findUnique: vi.fn(),
@@ -194,16 +189,6 @@ vi.mock('./lib/prisma', () => ({
       update: vi.fn(),
       delete: vi.fn(),
     },
-    webhook: {
-      findUnique: vi.fn(),
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      create: vi.fn(),
-      delete: vi.fn(),
-    },
-    webhookDelivery: {
-      create: vi.fn(),
-    },
     integrationConfig: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -214,20 +199,24 @@ vi.mock('./lib/prisma', () => ({
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
-    twoFactorSecret: {
-      findUnique: vi.fn(),
-      upsert: vi.fn(),
+    otpCode: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn(),
     },
-    $transaction: vi.fn((fn) => fn({
-      user: { create: vi.fn() },
-      organization: { create: vi.fn() },
-    })),
+    $transaction: vi.fn((fnOrArr: any) => {
+      if (Array.isArray(fnOrArr)) return Promise.all(fnOrArr);
+      return fnOrArr(prisma);
+    }),
     $executeRaw: vi.fn(),
     $queryRawUnsafe: vi.fn(),
     $disconnect: vi.fn(),
-  },
-}));
+  };
+  return { prisma };
+});
 
 // Set test environment variables
 process.env.NEXTAUTH_SECRET = 'test-secret-for-unit-tests';
@@ -241,7 +230,6 @@ const defaultSession = {
     organizationId: 'default-org',
     organizationSlug: 'default',
     role: 'OWNER' as string,
-    isSuperAdmin: false,
   },
   expires: '2099-01-01',
 };
@@ -280,6 +268,7 @@ beforeEach(() => {
   vi.mocked(prisma.guest.findMany).mockReset();
   vi.mocked(prisma.guest.create).mockResolvedValue(0 as any);
   vi.mocked(prisma.guest.update).mockResolvedValue(0 as any);
+  vi.mocked(prisma.guest.count).mockResolvedValue(0 as any);
   vi.mocked(prisma.booking.findUnique).mockResolvedValue(null);
   vi.mocked(prisma.booking.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.booking.findMany).mockReset();
@@ -290,6 +279,9 @@ beforeEach(() => {
   vi.mocked(prisma.payment.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.payment.findMany).mockReset();
   vi.mocked(prisma.payment.create).mockResolvedValue(0 as any);
+  vi.mocked(prisma.payment.update).mockResolvedValue(0 as any);
+  vi.mocked(prisma.payment.count).mockResolvedValue(0 as any);
+  vi.mocked(prisma.payment.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any);
   vi.mocked(prisma.invoice.findUnique).mockResolvedValue(null);
   vi.mocked(prisma.invoice.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.invoice.findMany).mockReset();
@@ -300,6 +292,7 @@ beforeEach(() => {
   vi.mocked(prisma.expense.findMany).mockReset();
   vi.mocked(prisma.expense.create).mockResolvedValue(0 as any);
   vi.mocked(prisma.expense.update).mockResolvedValue(0 as any);
+  vi.mocked(prisma.expense.count).mockResolvedValue(0 as any);
   vi.mocked(prisma.housekeepingTask.findUnique).mockResolvedValue(null);
   vi.mocked(prisma.housekeepingTask.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.housekeepingTask.findMany).mockReset();
@@ -310,13 +303,6 @@ beforeEach(() => {
   vi.mocked(prisma.maintenanceTicket.findMany).mockReset();
   vi.mocked(prisma.maintenanceTicket.create).mockResolvedValue(0 as any);
   vi.mocked(prisma.maintenanceTicket.update).mockResolvedValue(0 as any);
-  vi.mocked(prisma.channel.findUnique).mockResolvedValue(null);
-  vi.mocked(prisma.channel.findFirst).mockResolvedValue(null);
-  vi.mocked(prisma.channel.findMany).mockReset();
-  vi.mocked(prisma.channel.create).mockResolvedValue(0 as any);
-  vi.mocked(prisma.channel.update).mockResolvedValue(0 as any);
-  vi.mocked(prisma.channel.delete).mockResolvedValue(0 as any);
-  vi.mocked(prisma.channelSyncLog.create).mockResolvedValue(0 as any);
   vi.mocked(prisma.notification.findUnique).mockResolvedValue(null);
   vi.mocked(prisma.notification.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.notification.findMany).mockReset();
@@ -328,9 +314,8 @@ beforeEach(() => {
   vi.mocked(prisma.notification.delete).mockResolvedValue(0 as any);
   vi.mocked(prisma.notification.deleteMany).mockResolvedValue(0 as any);
   vi.mocked(prisma.activityLog.create).mockResolvedValue(0 as any);
-  vi.mocked(prisma.twoFactorSecret.findUnique).mockResolvedValue(null);
-  vi.mocked(prisma.twoFactorSecret.upsert).mockResolvedValue(0 as any);
-  vi.mocked(prisma.twoFactorSecret.update).mockResolvedValue(0 as any);
+  vi.mocked(prisma.otpCode.findFirst).mockReset();
+  vi.mocked(prisma.otpCode.updateMany).mockResolvedValue(0 as any);
   vi.mocked(prisma.integrationConfig.findUnique).mockResolvedValue(null);
   vi.mocked(prisma.integrationConfig.findFirst).mockResolvedValue(null);
   vi.mocked(prisma.integrationConfig.findMany).mockReset();

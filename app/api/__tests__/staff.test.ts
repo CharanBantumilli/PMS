@@ -9,7 +9,7 @@ import { DELETE as revokeInvite } from '@/app/api/invitations/[id]/route';
 
 function mockSession(role: string = 'OWNER', orgId: string = 'org-1', userId: string = 'user-1') {
   vi.mocked(getServerSession).mockResolvedValue({
-    user: { id: userId, email: `${role.toLowerCase()}@t.com`, organizationId: orgId, organizationSlug: 'test', role, isSuperAdmin: false },
+    user: { id: userId, email: `${role.toLowerCase()}@t.com`, organizationId: orgId, organizationSlug: 'test', role },
     expires: '2099-01-01',
   } as any);
   vi.mocked(prisma.organization.findUnique).mockResolvedValue({ id: orgId } as any);

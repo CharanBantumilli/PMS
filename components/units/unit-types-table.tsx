@@ -12,7 +12,7 @@ import { UnitTypeDialog } from './unit-type-dialog';
 type Type = {
   id: string; name: string; description: string | null;
   baseOccupancy: number; maxOccupancy: number;
-  basePrice: number; extraPersonFee: number | null;
+  extraPersonFee: number | null;
   bedType: string; bedCount: number; bathroomCount: number;
   unitCount: number;
 };
@@ -48,7 +48,7 @@ export function UnitTypesTable({ types, currency = 'USD' }: { types: Type[]; cur
                 <Button variant="ghost" size="icon" onClick={() => onDelete(t)}><Trash2 className="h-4 w-4 text-red-600" /></Button>
               </div>
             </div>
-            <div className="mt-3 text-2xl font-bold text-slate-900">{formatCurrency(t.basePrice, currency)}<span className="text-sm font-normal text-slate-500"> / night</span></div>
+            <div className="mt-3 text-2xl font-bold text-slate-900">{t.extraPersonFee != null ? `${formatCurrency(t.extraPersonFee, currency)} extra/person` : ''}</div>
             <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-600">
               <div className="flex items-center gap-1"><Users className="h-3.5 w-3.5" /> {t.baseOccupancy}/{t.maxOccupancy}</div>
               <div className="flex items-center gap-1"><Bed className="h-3.5 w-3.5" /> {t.bedCount}× {BED_LABEL[t.bedType]}</div>

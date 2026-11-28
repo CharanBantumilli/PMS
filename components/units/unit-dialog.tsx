@@ -8,13 +8,13 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { SelectHTML } from '@/components/ui/select-native';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Loader2, Trash2, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 type Unit = {
   id: string; number: string; name: string; status: string; floor?: string | null; notes?: string | null;
   propertyId: string; propertyName: string;
-  unitType: { name: string; basePrice: number } | null;
+  unitType: { id: string; name: string } | null;
 };
 
 export function UnitDialog({
@@ -23,21 +23,51 @@ export function UnitDialog({
   mode: 'create' | 'edit';
   unit?: Unit;
   properties: { id: string; name: string }[];
-  unitTypes: { id: string; name: string; basePrice: number }[];
+  unitTypes: { id: string; name: string }[];
   defaultPropertyId?: string;
   onClose: () => void;
   onStatusChange?: (status: string) => void;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [showNewType, setShowNewType] = useState(false);
+  const [newTypeName, setNewTypeName] = useState('');
+  const [createdTypes, setCreatedTypes] = useState<{ id: string; name: string }[]>([]);
+
+  const allTypes = [...unitTypes, ...createdTypes];
+
+  async function createType(): Promise<string | null> {
+    if (!newTypeName.trim()) return null;
+    const res = await fetch('/api/unit-types', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: newTypeName.trim() }),
+    });
+    if (!res.ok) { toast.error('Could not create unit type'); return null; }
+    const data = await res.json();
+    const newType = { id: data.id, name: data.name };
+    setCreatedTypes((prev) => [...prev, newType]);
+    setShowNewType(false);
+    setNewTypeName('');
+    toast.success('Unit type created');
+    return newType.id;
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
+
+    let unitTypeId = (e.currentTarget.querySelector('[name=unitTypeId]') as HTMLSelectElement)?.value || null;
+
+    if (unitTypeId === '__new__') {
+      const id = await createType();
+      if (!id) { setLoading(false); return; }
+      unitTypeId = id;
+    }
+
     const form = new FormData(e.currentTarget);
     const body = {
-      propertyId: form.get('propertyId'),
-      unitTypeId: form.get('unitTypeId') || null,
+      propertyId: mode === 'edit' ? unit!.propertyId : form.get('propertyId'),
+      unitTypeId: unitTypeId || null,
       name: form.get('name'),
       number: form.get('number'),
       floor: form.get('floor') || null,
@@ -73,13 +103,13 @@ export function UnitDialog({
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid grid-cols-2 gap-3">
           <div className="col-span-2 space-y-1.5">
-            <Label htmlFor="propertyId">Property</Label>
+            <Label htmlFor="propertyId" required>Property</Label>
             <SelectHTML id="propertyId" name="propertyId" required defaultValue={unit?.propertyId || defaultPropertyId} disabled={mode === 'edit'}>
               {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </SelectHTML>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="number">Unit #</Label>
+            <Label htmlFor="number" required>Unit #</Label>
             <Input id="number" name="number" required defaultValue={unit?.number} placeholder="101" />
           </div>
           <div className="space-y-1.5">
@@ -87,15 +117,36 @@ export function UnitDialog({
             <Input id="floor" name="floor" defaultValue={unit?.floor || ''} placeholder="1" />
           </div>
           <div className="col-span-2 space-y-1.5">
-            <Label htmlFor="name">Display name</Label>
+            <Label htmlFor="name" required>Display name</Label>
             <Input id="name" name="name" required defaultValue={unit?.name} placeholder="Deluxe King with Sea View" />
           </div>
           <div className="col-span-2 space-y-1.5">
             <Label htmlFor="unitTypeId">Unit type</Label>
-            <SelectHTML id="unitTypeId" name="unitTypeId" defaultValue={unit?.unitType?.name || ''}>
-              <option value="">— Unassigned —</option>
-              {unitTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </SelectHTML>
+            {showNewType ? (
+              <div className="space-y-2 rounded-md border bg-slate-50 p-3">
+                <Input placeholder="Type name (e.g. Deluxe)" value={newTypeName} onChange={(e) => setNewTypeName(e.target.value)} autoFocus />
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" onClick={async () => {
+                    const id = await createType();
+                    if (id) {
+                      const sel = document.getElementById('unitTypeId') as HTMLSelectElement;
+                      if (sel) sel.value = id;
+                    }
+                  }} disabled={!newTypeName.trim()}>Save type</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => { setShowNewType(false); setNewTypeName(''); }}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <SelectHTML id="unitTypeId" name="unitTypeId" defaultValue={unit?.unitType?.id || ''} className="flex-1">
+                  <option value="">— Unassigned —</option>
+                  {allTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </SelectHTML>
+                <Button type="button" size="icon" variant="outline" className="shrink-0 h-9 w-9" onClick={() => setShowNewType(true)} title="Create new type">
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
           </div>
           <div className="col-span-2 space-y-1.5">
             <Label htmlFor="status">Status</Label>

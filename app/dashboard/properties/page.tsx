@@ -6,17 +6,24 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Building2, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import { PropertiesTable } from '@/components/properties/properties-table';
+import { DormsCard } from '@/components/properties/dorms-card';
 
 export default async function PropertiesPage() {
   const session = await auth();
   const orgId = session!.user.organizationId!;
-  const [properties, org] = await Promise.all([
+  const role = session!.user.role as string;
+  const [properties, org, dorms] = await Promise.all([
     prisma.property.findMany({
       where: { organizationId: orgId },
       include: { _count: { select: { units: true } } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.organization.findUnique({ where: { id: orgId } }),
+    prisma.dormRoom.findMany({
+      where: { organizationId: orgId },
+      orderBy: { name: 'asc' },
+      include: { _count: { select: { beds: true } } },
+    }),
   ]);
 
   return (
@@ -51,13 +58,24 @@ export default async function PropertiesPage() {
             type: p.type,
             city: p.city,
             country: p.country,
-            starRating: p.starRating,
             isActive: p.isActive,
             unitCount: p._count.units,
             address: [p.addressLine1, p.city, p.country].filter(Boolean).join(', '),
           }))}
         />
       )}
+
+      <DormsCard
+        canManage={['OWNER', 'ADMIN', 'MANAGER'].includes(role)}
+        dorms={dorms.map((d) => ({
+          id: d.id,
+          name: d.name,
+          nightlyPrice: Number(d.nightlyPrice),
+          totalBeds: d.totalBeds,
+          bedCount: d._count.beds,
+          bedType: d.bedType,
+        }))}
+      />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, Pencil, Trash2, MapPin, Building2, Star } from 'lucide-react';
+import { MoreHorizontal, Pencil, Trash2, MapPin, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 type Property = {
@@ -15,7 +15,6 @@ type Property = {
   type: string;
   city: string | null;
   country: string | null;
-  starRating: number | null;
   isActive: boolean;
   unitCount: number;
   address: string;
@@ -65,11 +64,6 @@ export function PropertiesTable({ properties }: { properties: Property[] }) {
                     <Link href={`/dashboard/properties/${p.id}`} className="font-medium text-slate-900 hover:underline">{p.name}</Link>
                     <div className="flex items-center gap-1 text-xs text-slate-500">
                       <span>{p.code}</span>
-                      {p.starRating ? (
-                        <span className="ml-1 flex items-center gap-0.5 text-amber-500">
-                          {Array.from({ length: p.starRating }).map((_, i) => <Star key={i} className="h-3 w-3 fill-current" />)}
-                        </span>
-                      ) : null}
                     </div>
                   </div>
                 </div>

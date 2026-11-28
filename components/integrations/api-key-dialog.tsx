@@ -44,7 +44,7 @@ export function ApiKeyDialog({ mode }: { mode: 'create' | 'edit' }) {
           </div>
         ) : (
           <form onSubmit={onSubmit} className="space-y-3">
-            <div className="space-y-1.5"><Label htmlFor="name">Name</Label><Input id="name" name="name" required placeholder="Production server" /></div>
+            <div className="space-y-1.5"><Label htmlFor="name" required>Name</Label><Input id="name" name="name" required placeholder="Production server" /></div>
             <p className="text-xs text-slate-500">The key will have full access to your organization. Store it securely.</p>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

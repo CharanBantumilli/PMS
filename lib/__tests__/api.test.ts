@@ -25,7 +25,6 @@ describe('apiContext', () => {
         organizationId: 'org-1',
         organizationSlug: 'test-org',
         role: 'MANAGER',
-        isSuperAdmin: false,
       },
       expires: '2099-01-01',
     } as any);
@@ -34,7 +33,6 @@ describe('apiContext', () => {
       organizationId: 'org-1',
       userId: 'user-1',
       role: 'MANAGER',
-      isSuperAdmin: false,
     });
   });
 });
@@ -69,16 +67,12 @@ describe('jsonError', () => {
 });
 
 describe('hasRole', () => {
-  it('returns true for super admin regardless of role', () => {
-    expect(hasRole({ organizationId: 'o', userId: 'u', role: 'STAFF', isSuperAdmin: true }, ['OWNER'])).toBe(true);
-  });
-
   it('returns true when role is in the list', () => {
-    expect(hasRole({ organizationId: 'o', userId: 'u', role: 'MANAGER', isSuperAdmin: false }, ['OWNER', 'MANAGER'])).toBe(true);
+    expect(hasRole({ organizationId: 'o', userId: 'u', role: 'MANAGER' }, ['OWNER', 'MANAGER'])).toBe(true);
   });
 
   it('returns false when role is not in the list', () => {
-    expect(hasRole({ organizationId: 'o', userId: 'u', role: 'HOUSEKEEPER', isSuperAdmin: false }, ['OWNER', 'MANAGER'])).toBe(false);
+    expect(hasRole({ organizationId: 'o', userId: 'u', role: 'HOUSEKEEPER' }, ['OWNER', 'MANAGER'])).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ import { z } from 'zod';
 const schema = z.object({
   name: z.string().min(1).max(80),
   isEnabled: z.boolean().optional(),
-  type: z.enum(['STRIPE','SMTP','TWILIO','WHATSAPP','QUICKBOOKS','XERO','SLACK','ZAPIER','CUSTOM_WEBHOOK']).optional(),
+  type: z.enum(['STRIPE','RAZORPAY','SMTP','SLACK','ZAPIER','WHATSAPP']).optional(),
   config: z.record(z.any()).optional(),
 });
 
@@ -27,8 +27,8 @@ export async function POST(req: NextRequest) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return jsonError(parsed.error.issues[0]?.message || 'Invalid input', 400);
   const d = parsed.data;
-  const type = d.type || 'CUSTOM_WEBHOOK';
-  if (type !== 'CUSTOM_WEBHOOK' && !INTEGRATION_DEFS[type]) return jsonError('Unknown integration type', 400);
+  const type = d.type || 'SMTP';
+  if (!INTEGRATION_DEFS[type]) return jsonError('Unknown integration type', 400);
 
   const existing = await prisma.integrationConfig.findUnique({
     where: { organizationId_type: { organizationId: ctx.organizationId, type } },

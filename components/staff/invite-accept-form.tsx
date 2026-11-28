@@ -32,8 +32,8 @@ export function InviteAcceptForm({ token, email }: { token: string; email: strin
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <div className="space-y-1.5"><Label>Email</Label><Input value={email} disabled /></div>
-      <div className="space-y-1.5"><Label htmlFor="name">Your name</Label><Input id="name" name="name" required /></div>
-      <div className="space-y-1.5"><Label htmlFor="password">Choose a password</Label><Input id="password" name="password" type="password" required minLength={8} /></div>
+      <div className="space-y-1.5"><Label htmlFor="name" required>Your name</Label><Input id="name" name="name" required /></div>
+      <div className="space-y-1.5"><Label htmlFor="password" required>Choose a password</Label><Input id="password" name="password" type="password" required minLength={8} /></div>
       <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="h-4 w-4 animate-spin" />} Accept invitation</Button>
     </form>
   );

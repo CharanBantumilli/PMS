@@ -1,18 +1,25 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { Sidebar } from '@/components/dashboard/sidebar';
 import { Topbar } from '@/components/dashboard/topbar';
+import { SidebarProvider } from '@/components/dashboard/sidebar-provider';
 import { SignOutButton } from '@/components/dashboard/sign-out-button';
+import { PermissionGuard } from '@/components/dashboard/permission-guard';
+
+function getSectionKey(pathname: string): string {
+  const stripped = pathname.replace(/^\/dashboard\/?/, '').split('/')[0];
+  return stripped || 'dashboard';
+}
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   if (!session?.user) redirect('/login');
+
   const org = session.user.organizationId
     ? await prisma.organization.findUnique({
         where: { id: session.user.organizationId },
-        select: { id: true, name: true, slug: true, brandName: true, logo: true, primaryColor: true, plan: true, planStatus: true, trialEndsAt: true },
+        select: { id: true, name: true, slug: true, brandName: true, logo: true, primaryColor: true },
       })
     : null;
   if (!org) {
@@ -27,20 +34,36 @@ export default async function DashboardLayout({ children }: { children: React.Re
     );
   }
 
+  const currentUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { permissions: true, role: true },
+  });
+
+  const userPermissions = currentUser ? (currentUser.permissions as string[] | null) : session.user.permissions;
+  const userRole = currentUser?.role || session.user.role || 'STAFF';
+
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
-      <Sidebar
-        organizationName={org?.brandName || org?.name || 'Workspace'}
-        organizationId={org?.id || ''}
-        role={session.user.role || 'STAFF'}
-      />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar
-          user={{ name: session.user.name, email: session.user.email, role: session.user.role }}
-          organization={{ name: org?.name, plan: org?.plan, planStatus: org?.planStatus, trialEndsAt: org?.trialEndsAt }}
+    <SidebarProvider>
+      <div className="flex h-screen overflow-hidden bg-slate-50">
+        <Sidebar
+          organizationName={org?.brandName || org?.name || 'Workspace'}
+          organizationId={org?.id || ''}
+          logo={org?.logo || null}
+          role={userRole}
+          permissions={userPermissions}
         />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <Topbar
+            user={{ name: session.user.name, email: session.user.email, role: session.user.role }}
+            organization={{ name: org?.name }}
+          />
+          <main className="flex-1 overflow-y-auto p-6">
+            <PermissionGuard role={userRole} permissions={userPermissions}>
+              {children}
+            </PermissionGuard>
+          </main>
+        </div>
       </div>
-    </div>
+    </SidebarProvider>
   );
 }

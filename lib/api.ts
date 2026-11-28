@@ -6,7 +6,6 @@ export type ApiContext = {
   organizationId: string;
   userId: string;
   role: string;
-  isSuperAdmin: boolean;
 };
 
 export async function apiContext(): Promise<ApiContext | null> {
@@ -18,16 +17,17 @@ export async function apiContext(): Promise<ApiContext | null> {
   if (!organizationId || !(await prisma.organization.findUnique({ where: { id: organizationId }, select: { id: true } }))) {
     return null;
   }
+  // Reject sessions with missing role (data corruption or stale token)
+  if (!session.user.role) return null;
   return {
     organizationId,
     userId: session.user.id,
-    role: session.user.role || 'STAFF',
-    isSuperAdmin: !!session.user.isSuperAdmin,
+    role: session.user.role,
   };
 }
 
-export function jsonError(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+export function jsonError(message: string, status = 400, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...extra }, { status });
 }
 
 export function jsonOk<T>(data: T, status = 200) {
@@ -35,7 +35,7 @@ export function jsonOk<T>(data: T, status = 200) {
 }
 
 export function hasRole(ctx: ApiContext, roles: string[]) {
-  return ctx.isSuperAdmin || roles.includes(ctx.role);
+  return roles.includes(ctx.role);
 }
 
 export async function logActivity(opts: {

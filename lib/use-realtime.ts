@@ -21,7 +21,7 @@ export function useRealtimeEvents(opts: {
   handlersRef.current = opts;
 
   useEffect(() => {
-    if (opts.enabled === false) return;
+    if (opts.enabled === false) return undefined;
 
     let es: EventSource | null = null;
     let mounted = true;

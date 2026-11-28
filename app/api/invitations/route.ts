@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   const token = crypto.randomBytes(24).toString('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
   const invite = await prisma.invitation.create({
-    data: { ...parsed.data, email: parsed.data.email.toLowerCase(), organizationId: ctx.organizationId, token, expiresAt, senderId: ctx.userId },
+    data: { ...parsed.data, email: parsed.data.email.toLowerCase(), organizationId: ctx.organizationId, token, expiresAt, senderId: ctx.userId, permissions: parsed.data.permissions ?? null },
   });
   const base = process.env.APP_URL || 'http://localhost:3000';
   const acceptUrl = `${base}/invite/${token}`;
@@ -57,9 +57,9 @@ export async function POST(req: NextRequest) {
       priority: 'LOW',
       entity: 'Invitation',
       entityId: invite.id,
-      actionUrl: `/dashboard/guests-staff`,
+      actionUrl: `/dashboard/staff`,
     });
-  } catch {}
+  } catch (e) { console.error('Failed to send invitation notification:', e); }
 
   return jsonOk({ ...invite, acceptUrl }, 201);
 }

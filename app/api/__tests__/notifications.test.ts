@@ -11,7 +11,7 @@ function mockSession(role: string = 'MANAGER', orgId: string = 'org-1') {
   vi.mocked(getServerSession).mockResolvedValue({
     user: {
       id: 'user-1', email: 'test@test.com', organizationId: orgId, organizationSlug: 'test',
-      role, isSuperAdmin: false,
+      role,
     },
     expires: '2099-01-01',
   } as any);

@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
   const user = await prisma.user.create({
     data: {
       email: inv.email, name, hashedPassword, role: inv.role, status: 'ACTIVE', organizationId: inv.organizationId,
+      permissions: inv.permissions ?? null,
     },
   });
   await prisma.invitation.update({ where: { id: inv.id }, data: { acceptedAt: new Date() } });

@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const type = String(body.type || '');
   if (!type) return jsonError('type is required', 400);
-  if (!(type in INTEGRATION_DEFS) && type !== 'CUSTOM_WEBHOOK') return jsonError('Unknown integration type', 400);
+  if (!(type in INTEGRATION_DEFS)) return jsonError('Unknown integration type', 400);
 
   const integration = await prisma.integrationConfig.findUnique({
     where: { organizationId_type: { organizationId: ctx.organizationId, type: type as any } },
@@ -23,7 +23,6 @@ export async function POST(req: NextRequest) {
     await prisma.integrationConfig.update({ where: { id: integration.id }, data: { errorMessage: validation.error! } });
     return jsonOk({ ok: false, message: `Incomplete configuration — ${validation.error}` });
   }
-
   const result = await testIntegration(type, config);
   await prisma.integrationConfig.update({
     where: { id: integration.id },

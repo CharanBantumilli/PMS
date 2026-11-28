@@ -32,43 +32,6 @@ export function StripeIcon({ size, ...props }: IconProps) {
   });
 }
 
-// WhatsApp
-export function WhatsAppIcon({ size, ...props }: IconProps) {
-  return base({
-    size,
-    ...props,
-    children: (
-      <g>
-        <path
-          d="M17.5 14.4c-.3-.1-1.7-.8-1.9-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-1 1.1-.2.2-.4.2-.6.1-.3-.1-1.2-.4-2.3-1.4-.8-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6.1-.1.3-.4.4-.5.1-.2.2-.3.3-.5.1-.2 0-.3 0-.5-.1-.1-.7-1.6-1-2.2-.3-.5-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.3.2 1.8.1.6-.1 1.7-.7 1.9-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3z"
-          fill="#25D366"
-        />
-        <path
-          d="M20.5 3.5C18.3 1.2 15.3 0 12.2 0 5.5 0 0 5.5 0 12.2c0 2.1.6 4.2 1.6 6L0 24l5.9-1.5c1.7.9 3.7 1.4 5.7 1.4h.1c6.7 0 12.2-5.5 12.2-12.2 0-3.3-1.3-6.3-3.4-8.4zm-8.3 18.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-3.5.9 1-3.4-.2-.4c-1-1.6-1.5-3.4-1.5-5.3 0-5.5 4.5-9.9 9.9-9.9 2.7 0 5.1 1 7 2.9 1.9 1.9 2.9 4.3 2.9 7-.1 5.4-4.5 9.8-10.2 9.8z"
-          fill="#25D366"
-        />
-      </g>
-    ),
-  });
-}
-
-// Twilio
-export function TwilioIcon({ size, ...props }: IconProps) {
-  return base({
-    size,
-    ...props,
-    children: (
-      <g fill="#F22F46">
-        <circle cx="12" cy="12" r="9" />
-        <circle cx="16.5" cy="12" r="3" fill="#fff" />
-        <circle cx="9" cy="9" r="2" fill="#fff" />
-        <circle cx="9" cy="15" r="2" fill="#fff" />
-        <circle cx="6" cy="12" r="1.2" fill="#fff" />
-      </g>
-    ),
-  });
-}
-
 // SMTP / Email
 export function EmailIcon({ size, ...props }: IconProps) {
   return base({
@@ -78,34 +41,6 @@ export function EmailIcon({ size, ...props }: IconProps) {
       <g>
         <rect x="3" y="5" width="18" height="14" rx="2" fill="#3B82F6" />
         <path d="M3 7l9 6 9-6" stroke="#fff" strokeWidth="1.5" fill="none" />
-      </g>
-    ),
-  });
-}
-
-// QuickBooks
-export function QuickBooksIcon({ size, ...props }: IconProps) {
-  return base({
-    size,
-    ...props,
-    children: (
-      <g>
-        <circle cx="12" cy="12" r="10" fill="#2CA01C" />
-        <text x="12" y="16" textAnchor="middle" fontSize="10" fontWeight="bold" fill="#fff" fontFamily="Arial">QB</text>
-      </g>
-    ),
-  });
-}
-
-// Xero
-export function XeroIcon({ size, ...props }: IconProps) {
-  return base({
-    size,
-    ...props,
-    children: (
-      <g>
-        <circle cx="12" cy="12" r="10" fill="#13B5EA" />
-        <text x="12" y="16" textAnchor="middle" fontSize="9" fontWeight="bold" fill="#fff" fontFamily="Arial">x</text>
       </g>
     ),
   });
@@ -138,6 +73,40 @@ export function ZapierIcon({ size, ...props }: IconProps) {
         <path d="M12 2L8 8h8l-4-6zm0 14l-4 6h8l-4-6z" fill="#FF4A00" />
         <circle cx="12" cy="12" r="3" fill="#FF4A00" />
         <path d="M2 12l6-4v8L2 12zm14-4l6 4-6 4V8z" fill="#FF4A00" />
+      </g>
+    ),
+  });
+}
+
+// WhatsApp
+export function WhatsAppIcon({ size, ...props }: IconProps) {
+  return base({
+    size,
+    ...props,
+    children: (
+      <g>
+        <path
+          d="M12 2C6.5 2 2 6.5 2 12c0 1.8.5 3.4 1.3 4.9L2 22l5.2-1.3C8.6 21.5 10.3 22 12 22c5.5 0 10-4.5 10-10S17.5 2 12 2z"
+          fill="#25D366"
+        />
+        <path
+          d="M8.3 7.2c-.2-.5-.4-.5-.6-.5h-.5c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.2 2.4.9 2.9.8 3.4.7.5-.1 1.6-.7 1.9-1.3.2-.6.2-1.2.2-1.3-.1-.1-.3-.2-.5-.3l-1.9-.9c-.3-.1-.5-.2-.7.1l-.7.9c-.1.2-.3.2-.5.1-.3-.1-1.2-.4-2.2-1.4-.8-.7-1.4-1.6-1.5-1.9-.1-.2 0-.4.1-.5l.5-.6c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.7-1.9z"
+          fill="#fff"
+        />
+      </g>
+    ),
+  });
+}
+
+// Razorpay
+export function RazorpayIcon({ size, ...props }: IconProps) {
+  return base({
+    size,
+    ...props,
+    children: (
+      <g>
+        <rect x="2" y="4" width="20" height="16" rx="3" fill="#0C2451" />
+        <path d="M7 8h6a3 3 0 010 6H9l4 3H9.5L6 12.5V8z" fill="#3395FF" />
       </g>
     ),
   });
@@ -189,22 +158,6 @@ export function GoogleIcon({ size, ...props }: IconProps) {
         <path d="M12 22c2.7 0 5-1 6.7-2.5l-3.4-2.6c-.9.6-2.1 1-3.3 1-2.6 0-4.7-1.7-5.5-4.1H3v2.6C4.7 19.7 8.1 22 12 22z" fill="#34A853" />
         <path d="M6.5 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.6H3c-.7 1.3-1 2.8-1 4.4s.3 3.1 1 4.4l3.5-2.6z" fill="#FBBC05" />
         <path d="M12 5.5c1.5 0 2.8.5 3.8 1.5l2.8-2.8C16.9 2.7 14.7 2 12 2 8.1 2 4.7 4.3 3 7.6l3.5 2.6c.8-2.4 2.9-4.1 5.5-4.1z" fill="#EA4335" />
-      </g>
-    ),
-  });
-}
-
-// Webhook
-export function WebhookBrandIcon({ size, ...props }: IconProps) {
-  return base({
-    size,
-    ...props,
-    children: (
-      <g>
-        <circle cx="6" cy="18" r="3" fill="#10B981" />
-        <circle cx="18" cy="18" r="3" fill="#10B981" />
-        <circle cx="12" cy="6" r="3" fill="#10B981" />
-        <path d="M6 18h12M6 18l6-12M18 18l-6-12" stroke="#10B981" strokeWidth="1.5" fill="none" />
       </g>
     ),
   });

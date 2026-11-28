@@ -7,7 +7,7 @@ export async function GET() {
   const ctx = await apiContext();
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
   const properties = await prisma.property.findMany({
-    where: { organizationId: ctx.organizationId },
+    where: { organizationId: ctx.organizationId, deletedAt: null },
     include: { _count: { select: { units: true } } },
     orderBy: { createdAt: 'desc' },
   });

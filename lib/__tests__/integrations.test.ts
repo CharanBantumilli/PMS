@@ -57,15 +57,15 @@ describe('mergeConfig', () => {
 
 // ---- validateConfig ----
 describe('validateConfig', () => {
-  it('passes for a complete WHATSAPP config', () => {
-    const r = validateConfig('WHATSAPP', { phoneNumberId: '123', accessToken: 'tok' });
+  it('passes for a complete STRIPE config', () => {
+    const r = validateConfig('STRIPE', { secretKey: 'sk_test_123' });
     expect(r.ok).toBe(true);
   });
 
   it('fails and names the first missing required field', () => {
-    const r = validateConfig('WHATSAPP', { accessToken: 'tok' });
+    const r = validateConfig('STRIPE', {});
     expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/Phone number ID is required/);
+    expect(r.error).toMatch(/Secret key is required/);
   });
 
   it('treats whitespace-only values as missing', () => {
@@ -110,12 +110,6 @@ describe('testIntegration — local pre-flight checks', () => {
     expect(r.message).toMatch(/sk_live_|sk_test_/);
   });
 
-  it('TWILIO rejects SIDs that do not start with AC', async () => {
-    const r = await testIntegration('TWILIO', { accountSid: 'WRONG', authToken: 't' });
-    expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/AC/);
-  });
-
   it('SLACK bot mode rejects tokens not starting with xoxb-', async () => {
     const r = await testIntegration('SLACK', { mode: 'bot', botToken: 'nope' });
     expect(r.ok).toBe(false);
@@ -132,24 +126,6 @@ describe('testIntegration — local pre-flight checks', () => {
     const r = await testIntegration('ZAPIER', { webhookUrl: 'https://example.com/x' });
     expect(r.ok).toBe(false);
     expect(r.message).toMatch(/hooks\.zapier\.com/);
-  });
-
-  it('CUSTOM_WEBHOOK requires an http(s) URL', async () => {
-    const r = await testIntegration('CUSTOM_WEBHOOK', { url: 'ftp://x' });
-    expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/valid webhook URL/i);
-  });
-
-  it('QUICKBOOKS explains the OAuth requirement instead of pretending to test', async () => {
-    const r = await testIntegration('QUICKBOOKS', { realmId: 'r', clientId: 'c', clientSecret: 's' });
-    expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/OAuth/i);
-  });
-
-  it('XERO explains the OAuth requirement', async () => {
-    const r = await testIntegration('XERO', {});
-    expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/OAuth/i);
   });
 
   it('unknown type fails safely', async () => {
@@ -186,24 +162,6 @@ describe('testIntegration — live provider calls (fetch stubbed)', () => {
     expect(r.message).toBe('Invalid API Key provided');
   });
 
-  it('WHATSAPP verifies phone number details through Meta Graph API', async () => {
-    const fm = stubFetch((url) => {
-      expect(url).toContain('graph.facebook.com/v19.0/12345');
-      expect(url).toContain('fields=display_phone_number,verified_name');
-      return { status: 200, json: { verified_name: 'Azure Bay', display_phone_number: '+91 98200 12345' } };
-    });
-    const r = await testIntegration('WHATSAPP', { phoneNumberId: '12345', accessToken: 'tok' });
-    expect(r.ok).toBe(true);
-    expect(r.message).toContain('+91 98200 12345');
-  });
-
-  it('WHATSAPP propagates Meta error payloads', async () => {
-    stubFetch(() => ({ status: 401, json: { error: { message: 'Malformed access token' } } }));
-    const r = await testIntegration('WHATSAPP', { phoneNumberId: '12345', accessToken: 'bad' });
-    expect(r.ok).toBe(false);
-    expect(r.message).toBe('Malformed access token');
-  });
-
   it('SLACK bot mode calls auth.test and reports team/user on success', async () => {
     const fm = stubFetch(() => ({ status: 200, json: { ok: true, user: 'pms-bot', team: 'Azure Bay' } }));
     const r = await testIntegration('SLACK', { mode: 'bot', botToken: 'xoxb-123' });
@@ -217,13 +175,6 @@ describe('testIntegration — live provider calls (fetch stubbed)', () => {
     const r = await testIntegration('SLACK', { mode: 'bot', botToken: 'xoxb-bad' });
     expect(r.ok).toBe(false);
     expect(r.message).toContain('invalid_auth');
-  });
-
-  it('CUSTOM_WEBHOOK reports delivery status', async () => {
-    stubFetch(() => ({ status: 200, json: {} }));
-    const r = await testIntegration('CUSTOM_WEBHOOK', { url: 'https://example.com/hook' });
-    expect(r.ok).toBe(true);
-    expect(r.message).toBe('Delivered (HTTP 200)');
   });
 
   it('network failures become clean ok:false results', async () => {

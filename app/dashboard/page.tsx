@@ -3,8 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { StatsCard } from '@/components/dashboard/stats-card';
-import { formatCurrency, formatDate, statusLabel, STATUS_COLORS } from '@/lib/utils';
-import { BedDouble, Calendar, Users, DollarSign, TrendingUp, AlertCircle, Sparkles, Wrench } from 'lucide-react';
+import { formatCurrency, formatDate, statusLabel, STATUS_COLORS, sourceLabel } from '@/lib/utils';
+import { BedDouble, Calendar, Users, DollarSign, TrendingUp, AlertCircle, Inbox, Sparkles, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { startOfDay, endOfDay, subDays } from 'date-fns';
 import { DashboardLive } from '@/components/dashboard/dashboard-live';
@@ -12,6 +12,9 @@ import { DashboardLive } from '@/components/dashboard/dashboard-live';
 export default async function DashboardPage() {
   const session = await auth();
   const orgId = session!.user.organizationId!;
+  // Guests whose stay has ended are checked out, and no-shows canceled, before the numbers are counted
+  const { sweepEndedStays } = await import('@/lib/auto-checkout');
+  await sweepEndedStays({ organizationId: orgId, userId: session!.user.id }).catch(() => {});
   // Money figures and booking amounts stay management-only
   const canSeeMoney = ['OWNER', 'ADMIN', 'MANAGER', 'ACCOUNTANT'].includes(session!.user.role || '');
   const today = new Date();
@@ -38,7 +41,7 @@ export default async function DashboardPage() {
   ] = await Promise.all([
     prisma.property.count({ where: { organizationId: orgId, isActive: true } }),
     prisma.unit.count({ where: { organizationId: orgId, isActive: true } }),
-    prisma.guest.count({ where: { organizationId: orgId } }),
+    prisma.guest.count({ where: { organizationId: orgId, deletedAt: null } }),
     prisma.booking.findMany({
       where: { organizationId: orgId, arrivalDate: { gte: startToday, lte: endToday }, status: { in: ['CONFIRMED','PENDING','CHECKED_IN'] } },
       include: { guest: true, unit: true, property: true },
@@ -55,7 +58,7 @@ export default async function DashboardPage() {
     prisma.maintenanceTicket.count({ where: { organizationId: orgId, status: { in: ['OPEN','ASSIGNED','IN_PROGRESS'] } } }),
     prisma.payment.aggregate({ where: { organizationId: orgId, status: 'PAID', paidAt: { gte: last30 } }, _sum: { amount: true } }),
     prisma.booking.findMany({
-      where: { organizationId: orgId },
+      where: { organizationId: orgId, deletedAt: null },
       include: { guest: true, unit: true, property: true },
       orderBy: { createdAt: 'desc' },
       take: 8,
@@ -75,7 +78,7 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       <DashboardLive />
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-4">
         <StatsCard label="Properties" value={propertyCount} icon={BedDouble} />
         <StatsCard label="Units" value={unitCount} icon={BedDouble} />
         {canSeeMoney && <StatsCard label="Guests" value={guestCount} icon={Users} />}
@@ -93,7 +96,7 @@ export default async function DashboardPage() {
               <CardTitle>Upcoming arrivals</CardTitle>
               <CardDescription>Guests arriving in the next days</CardDescription>
             </div>
-            <Link href="/dashboard/bookings" className="text-sm font-medium text-slate-700 hover:text-slate-900">View all</Link>
+            <Link href="/dashboard/reservations/bookings" className="text-sm font-medium text-slate-700 hover:text-slate-900">View all</Link>
           </CardHeader>
           <CardContent>
             {upcomingArrivals.length === 0 ? (
@@ -123,14 +126,14 @@ export default async function DashboardPage() {
             <CardDescription>Live operational queue</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Link href="/dashboard/housekeeping" className="flex items-center justify-between rounded-md border p-3 hover:bg-slate-50">
+            <Link href="/dashboard/operations/housekeeping" className="flex items-center justify-between rounded-md border p-3 hover:bg-slate-50">
               <div className="flex items-center gap-3">
                 <Sparkles className="h-4 w-4 text-purple-600" />
                 <span className="text-sm font-medium">Housekeeping tasks</span>
               </div>
               <Badge variant="warning">{openTasks}</Badge>
             </Link>
-            <Link href="/dashboard/maintenance" className="flex items-center justify-between rounded-md border p-3 hover:bg-slate-50">
+            <Link href="/dashboard/operations/maintenance" className="flex items-center justify-between rounded-md border p-3 hover:bg-slate-50">
               <div className="flex items-center gap-3">
                 <Wrench className="h-4 w-4 text-orange-600" />
                 <span className="text-sm font-medium">Open maintenance</span>
@@ -160,33 +163,33 @@ export default async function DashboardPage() {
             <CardTitle>Recent bookings</CardTitle>
             <CardDescription>Latest reservations across all properties</CardDescription>
           </div>
-          <Link href="/dashboard/bookings" className="text-sm font-medium text-slate-700 hover:text-slate-900">View all</Link>
+          <Link href="/dashboard/reservations/bookings" className="text-sm font-medium text-slate-700 hover:text-slate-900">View all</Link>
         </CardHeader>
         <CardContent>
           {recentBookings.length === 0 ? (
-            <EmptyState label="No bookings yet. Create your first reservation." action={{ label: 'New booking', href: '/dashboard/bookings/new' }} />
+            <EmptyState label="No bookings yet. Create your first reservation." action={{ label: 'New booking', href: '/dashboard/reservations/bookings/new' }} />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th className="px-2 py-2">Guest</th>
-                    <th className="px-2 py-2">Property / Unit</th>
-                    <th className="px-2 py-2">Stay</th>
-                    <th className="px-2 py-2">Total</th>
-                    <th className="px-2 py-2">Status</th>
-                    <th className="px-2 py-2">Source</th>
+                    <th className="px-3 py-2.5">Guest</th>
+                    <th className="px-3 py-2.5">Property / Unit</th>
+                    <th className="px-3 py-2.5">Stay</th>
+                    <th className="px-3 py-2.5">Total</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Source</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {recentBookings.map((b) => (
                     <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="px-2 py-2 font-medium text-slate-900">{b.guest.firstName} {b.guest.lastName}</td>
-                      <td className="px-2 py-2 text-slate-600">{b.property.name} {b.unit ? `· ${b.unit.name}` : ''}</td>
-                      <td className="px-2 py-2 text-slate-600">{formatDate(b.arrivalDate)} → {formatDate(b.departureDate)} ({b.nights}n)</td>
-                      <td className="px-2 py-2 font-medium">{formatCurrency(Number(b.totalAmount), b.currency)}</td>
-                      <td className="px-2 py-2"><Badge className={STATUS_COLORS[b.status]}>{statusLabel(b.status)}</Badge></td>
-                      <td className="px-2 py-2 text-slate-600">{b.source}</td>
+                      <td className="px-3 py-2.5 font-medium text-slate-900">{b.guest.firstName} {b.guest.lastName}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{b.property.name} {b.unit ? `· ${b.unit.name}` : ''}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{formatDate(b.arrivalDate)} → {formatDate(b.departureDate)} ({b.nights}n)</td>
+                      <td className="px-3 py-2.5 font-medium">{formatCurrency(Number(b.totalAmount), b.currency)}</td>
+                      <td className="px-3 py-2.5"><Badge className={STATUS_COLORS[b.status]}>{statusLabel(b.status)}</Badge></td>
+                      <td className="px-3 py-2.5 text-slate-600">{sourceLabel(b.source)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -202,8 +205,9 @@ export default async function DashboardPage() {
 
 function EmptyState({ label, action }: { label: string; action?: { label: string; href: string } }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-10 text-center">
-      <div className="text-sm text-slate-600">{label}</div>
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12 text-center">
+      <Inbox className="h-10 w-10 text-slate-300" />
+      <div className="mt-3 text-sm text-slate-600">{label}</div>
       {action && (
         <Link href={action.href} className="mt-3 text-sm font-medium text-slate-900 hover:underline">{action.label} →</Link>
       )}

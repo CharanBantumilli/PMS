@@ -2,17 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiContext, hasRole, jsonError, jsonOk, logActivity } from '@/lib/api';
 import { housekeepingTaskSchema } from '@/lib/validators';
+import { parsePagination, paginatedOk } from '@/lib/pagination';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const ctx = await apiContext();
   if (!ctx?.organizationId) return jsonError('Unauthorized', 401);
-  const tasks = await prisma.housekeepingTask.findMany({
-    where: { organizationId: ctx.organizationId },
-    include: { unit: { include: { property: true } }, assignee: true },
-    orderBy: [{ status: 'asc' }, { priority: 'desc' }, { scheduledFor: 'asc' }],
-    take: 200,
-  });
-  return jsonOk(tasks);
+  const pagination = parsePagination(req);
+  const where = { organizationId: ctx.organizationId };
+  const [tasks, total] = await Promise.all([
+    prisma.housekeepingTask.findMany({
+      where,
+      include: { unit: { include: { property: true } }, assignee: true, booking: { include: { guest: true } } },
+      orderBy: [{ status: 'asc' }, { priority: 'desc' }, { scheduledFor: 'asc' }],
+      skip: pagination.skip,
+      take: pagination.take,
+    }),
+    prisma.housekeepingTask.count({ where }),
+  ]);
+  return jsonOk(paginatedOk(tasks, total, pagination));
 }
 
 export async function POST(req: NextRequest) {
@@ -38,7 +45,7 @@ export async function POST(req: NextRequest) {
   if (parsed.data.assigneeId) {
     try {
       const { createNotification } = await import('@/lib/notifications');
-      const property = await prisma.property.findUnique({ where: { id: parsed.data.propertyId } });
+      const property = await prisma.property.findUnique({ where: { id: parsed.data.propertyId, organizationId: ctx.organizationId } });
       await createNotification({
         organizationId: ctx.organizationId,
         userIds: [parsed.data.assigneeId],
@@ -48,9 +55,9 @@ export async function POST(req: NextRequest) {
         priority: parsed.data.priority >= 8 ? 'HIGH' : 'NORMAL',
         entity: 'HousekeepingTask',
         entityId: t.id,
-        actionUrl: `/dashboard/housekeeping`,
+        actionUrl: `/dashboard/operations/housekeeping`,
       });
-    } catch {}
+    } catch (e) { console.error('Failed to send housekeeping assignment notification:', e); }
   }
 
   return jsonOk(t, 201);

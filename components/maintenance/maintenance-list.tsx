@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ type Ticket = {
   unit: { id: string; number: string; name: string };
   property: { name: string };
   assignee: { id: string; name: string } | null;
+  booking: { id: string; confirmationCode: string; guest: { firstName: string; lastName: string } } | null;
 };
 
 const PRIORITY_COLOR: Record<string, string> = { LOW: 'bg-slate-100 text-slate-700', MEDIUM: 'bg-blue-100 text-blue-700', HIGH: 'bg-amber-100 text-amber-700', URGENT: 'bg-red-100 text-red-700' };
@@ -51,7 +53,8 @@ export function MaintenanceList({ tickets, currency = 'USD' }: { tickets: Ticket
                   </div>
                   <p className="mt-0.5 text-sm text-slate-600">{t.description}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                    <span>#{t.unit.number} · {t.property.name}</span>
+                    <span><Link href={`/dashboard/properties/units`} className="hover:underline">#{t.unit.number} {t.unit.name}</Link> · <Link href={`/dashboard/properties/units`} className="hover:underline">{t.property.name}</Link></span>
+                    {t.booking && <span>· <Link href={`/dashboard/reservations/bookings/${t.booking.id}`} className="font-medium text-slate-700 hover:underline">{t.booking.confirmationCode}</Link> ({t.booking.guest.firstName} {t.booking.guest.lastName})</span>}
                     {t.category && <span>· {t.category}</span>}
                     {t.assignee && <span>· <User className="inline h-3 w-3" /> {t.assignee.name}</span>}
                     {t.scheduledFor && <span>· {formatDateTime(t.scheduledFor)}</span>}
