@@ -240,7 +240,3 @@ npx prisma studio    # Open database browser
 | Email | Nodemailer (SMTP) |
 
 ---
-
-## License
-
-MIT
