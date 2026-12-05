@@ -192,7 +192,3 @@ npm run lint         # ESLint
 npx prisma db push   # Push schema changes to database
 npx prisma generate  # Regenerate Prisma client
 ```
-
-## License
-
-MIT
